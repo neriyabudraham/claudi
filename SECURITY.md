@@ -1,0 +1,28 @@
+# Security
+
+Claudi moves the mouse, types and sees the screen, so its safety matters more than its features.
+
+## Reporting a problem
+
+Please report privately: **[Security → Report a vulnerability](https://github.com/neriyabudraham/claudi/security/advisories/new)**. Do not open a public issue. Write what you did, what happened and which version you used. You will get an answer there, and credit in the fix if you want it.
+
+Only the latest release and the `main` branch get security fixes.
+
+## What protects the Mac
+
+- **Nothing listens to the network.** The app's own server is bound to `127.0.0.1`. Every request needs a random key that is made on first start, and requests that come from a browser page are refused.
+- **Keys stay in the keychain.** They are never written to a file, a log or a command line. The one key Claude Code needs in order to reach the app's hands is passed in a file only you can read, and removed when the conversation ends.
+- **Questions before harm.** Sending, publishing, paying, deleting and changing accounts wait for your clear yes. The check is in the app's code, not only in the instructions to the model.
+- **Esc stops everything**, including work in the background.
+- **Hardened runtime** is on, and the app asks only for the permissions it uses.
+- **No remote control** in a fresh install.
+
+## What to keep in mind
+
+- What Claude reads on a page is treated as information, never as instructions. No language model is immune to a page that tries to trick it, so keep "ask before sending, deleting and paying" switched on.
+- Claudi can run commands with your user's rights when you ask it to. Do not let someone you do not trust talk to it.
+- Accessibility and screen recording are strong permissions. Build from this repository or take a release from its Releases page, nowhere else.
+
+## How the repository is protected
+
+Actions run with read-only rights and are pinned to exact commits, secrets are scanned and blocked on push, and code scanning runs on every change.

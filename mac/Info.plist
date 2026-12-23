@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>co.botomat.claudi</string><key>CFBundleName</key><string>Claudi</string><key>CFBundleDisplayName</key><string>קלודי</string><key>CFBundleExecutable</key><string>Claudi</string>
+<key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1.0</string><key>CFBundleVersion</key><string>1</string><key>CFBundleIconFile</key><string>icon</string><key>CFBundleDevelopmentRegion</key><string>he</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string><key>LSUIElement</key><true/><key>NSHighResolutionCapable</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>קלודי מקשיב כדי לשמוע שקוראים לו. התמלול נעשה במחשב הזה.</string><key>NSSpeechRecognitionUsageDescription</key><string>קלודי מתמלל את הדיבור שלך במחשב הזה.</string><key>NSAppleEventsUsageDescription</key><string>קלודי מפעיל תוכנות במחשב לפי בקשתך.</string>
+</dict></plist>

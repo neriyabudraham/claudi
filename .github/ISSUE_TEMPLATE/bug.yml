@@ -1,0 +1,26 @@
+name: תקלה / Bug
+description: משהו לא עבד. Something did not work.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: מה ביקשתם ומה קרה? / What did you ask and what happened?
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: גרסת macOS ודגם המק / macOS version and Mac model
+    validations:
+      required: true
+  - type: dropdown
+    id: brain
+    attributes:
+      label: איך קלוד מחובר? / How is Claude connected?
+      options: [Claude Code, API key, SSH]
+  - type: textarea
+    id: log
+    attributes:
+      label: שורות מהיומן / Lines from the log
+      description: "~/Library/Application Support/Claudi/claudi.log. מוחקים קודם פרטים אישיים. Remove personal details first."
+      render: text

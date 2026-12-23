@@ -1,0 +1,42 @@
+// Checks, third part: what is done without Claude, and what they know about their world.
+import Foundation
+
+extension Checks {
+  static func ways(_ ok: (Bool, String) -> Void) {
+    Quick.scan()
+    let name = { (s: String, q: Bool) in Quick.match(s, quiet: q)?.name ?? "-" }
+    for s in [
+      "תשתוק", "היי קלודי, תשתוק בבקשה.", "קלודי תשתוק", "אל תדבר", "תפסיק לדבר", "רק תתמלל לי", "בלי קול", "תכבה את הקול", "די לדבר", "תענה רק בכתב",
+      "שקט",
+    ] { ok(name(s, false).hasPrefix("his voice is off"), "voice off: \(s) → \(name(s, false))") }
+    for s in [
+      "אני לא שומע אותך", "לא שומע אותך", "קלודי, אני לא שומע אותך!", "תחזיר את הקול", "תדבר איתי", "למה אתה לא מדבר", "תחזור לדבר", "איפה הקול שלך",
+      "אני רוצה לשמוע אותך",
+    ] { ok(name(s, true).hasPrefix("his voice is on") && name(s, false).hasPrefix("his voice is on"), "voice on: \(s) → \(name(s, true))") }
+    ok(name("שקט", true) == "-", "quiet when already quiet is a stop, not a voice command")
+    for s in [
+      "תגיד לאמא שאני לא שומע אותה", "תדבר עם מיכל על הפגישה", "אני לא שומע את ההקלטה בוואטסאפ", "תשתוק לי את הקבוצה של הגן",
+      "תפתח וואטסאפ ותכתוב למיכל", "תפתח את הקובץ של הדוח", "תסגור את הטאב של פייסבוק ותפתח חדש", "תגלול עד המחירים", "מה השעה בניו יורק",
+      "תמחק את זה", "תשלח", "תחזור אליי עם תשובה", "תפתח לקוח חדש", "כן", "לא", "תוסיף טאב חדש להגדרות באתר",
+    ] { for q in [true, false] { ok(name(s, q) == "-", "for Claude: \(s) → \(name(s, q))") } }
+    for (s, w) in [("תפתח כרום", "opened"), ("קלודי תפתח את וואטסאפ", "opened"), ("מה השעה", ""), ("תגלול למטה", ""), ("תגביר", "")] {
+      let n = name(s, true)
+      ok(n != "-" && (w.isEmpty || n.contains(w)), "instant: \(s) → \(n)")
+    }
+    let t0 = Date()
+    for _ in 0..<200 { _ = Quick.match("תבדוק בבקשה מה קורה עם ההזמנות של אתמול ותגיד לי", quiet: true) }
+    let ms = Date().timeIntervalSince(t0) * 5
+    ok(ms < 8, "matching a sentence takes \(String(format: "%.2f", ms)) ms")
+    // their world
+    let y = Know.parse("- בוטומט (הבוטים, flow botomat) https://botomat.co.il — WhatsApp bots")
+    ok(
+      y?.name == "בוטומט" && y?.url == "https://botomat.co.il" && y?.about == "WhatsApp bots" && y?.aliases.contains("הבוטים") == true,
+      "a system line is understood")
+    ok(Know.parse("  indented https://x.co") == nil && Know.parse("# title") == nil, "other lines are not systems")
+    ok(
+      Know.clean("https://a.co/x?token=abc") == "https://a.co/x" && Know.clean("https://a.co/x?page=2") == "https://a.co/x?page=2",
+      "addresses lose their secrets")
+    ok(Know.systems.isEmpty || Know.systems.allSatisfy { $0.url.hasPrefix("http") && !$0.name.isEmpty }, "systems: \(Know.systems.count)")
+    ok(Prompt.system.count < 29_000 && Prompt.worker(1).count < 24_000, "prompt sizes \(Prompt.system.count), \(Prompt.worker(1).count)")
+  }
+}

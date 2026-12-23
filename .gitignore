@@ -1,0 +1,16 @@
+out/
+obj/
+build.err
+.DS_Store
+.env*
+*.keychain-db
+*.p8
+*.p12
+*.cer
+*.key
+*.pem
+*.mobileprovision
+*.keystore
+*.jks
+xcuserdata/
+DerivedData/
