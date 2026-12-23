@@ -47,10 +47,7 @@ if let i = args.firstIndex(of: "--render") {  // pictures of every mood, no wind
   }
   exit(0)
 }
-if args.contains("--check") {
-  Checks.run()
-  exit(0)
-}
+if args.contains("--check") { exit(Checks.run() ? 0 : 1) }
 if let i = args.firstIndex(of: "--words"), args.count > i + 1 {  // what the ears make of a recording: --words a.wav
   Task {
     let t = Date()

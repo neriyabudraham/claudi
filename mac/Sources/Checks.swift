@@ -2,7 +2,7 @@
 import Foundation
 
 enum Checks {
-  static func run() {
+  static func run() -> Bool {
     quiet = true
     var bad = 0
     var n = 0
@@ -51,7 +51,7 @@ enum Checks {
     }
     // the browser: go on in the tab in use, never replace their own page
     let mail = "https://mail.google.com/mail/u/0/#inbox"
-    let c1 = "https://contacts.google.com/search/%D7%A8%D7%97%D7%9C%D7%99"
+    let c1 = "https://contacts.google.com/search/%D7%9E%D7%99%D7%9B%D7%9C"
     let c2 = "https://contacts.google.com/search/%D7%97%D7%99%D7%99%D7%9D"
     for (to, now, own, has, new, want, s) in [
       (c2, c1, false, false, false, Web.Go.here, "same site: same tab"), (c1, mail, false, false, false, .fresh, "his mail stays"),
@@ -359,5 +359,6 @@ enum Checks {
     more(ok)
     keys(ok)
     print("\(n - bad)/\(n) checks passed")
+    return bad == 0
   }
 }

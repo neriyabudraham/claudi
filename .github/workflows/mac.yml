@@ -19,7 +19,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build
-        run: ./build.sh
+      - name: Build, install and open
+        run: ./build.sh install
+      - name: It is running
+        run: sleep 12; pgrep -x Claudi; pkill -x Claudi
       - name: Checks
         run: out/Claudi.app/Contents/MacOS/Claudi --check
