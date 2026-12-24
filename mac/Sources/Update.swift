@@ -1,4 +1,4 @@
-// Update: once a day, is there a newer Claudi. What comes is checked twice before it takes this one's place: its sum, and that the same maker signed it.
+// Update: is there a newer Claudi. Asked once a day, from the menu, from the settings, or by saying "תעדכן את עצמך". What comes is checked twice before it takes this one's place: its sum, and that the same maker signed it.
 import AppKit
 import CryptoKit
 import Security
@@ -6,16 +6,28 @@ import SwiftUI
 
 final class Update: ObservableObject {
   static let shared = Update()
-  struct Next: Equatable { let version: String, build: Int, url: URL, sum: String }
+  struct Next: Equatable {
+    let version: String, build: Int, url: URL, sum: String
+    var what = ""
+  }
+  enum Seen { case current, failed }
   enum Bad: Error { case answer, sum, maker }
   @Published var next: Next?
   @Published private(set) var able = false  // this copy can be updated
   @Published private(set) var busy = false
   @Published private(set) var word: String?
+  @Published private(set) var seen: Seen?  // what the last look found, when it was not a newer one
+  @Published private(set) var looking = false
+  @Published var alone = UserDefaults.standard.bool(forKey: "updatesAlone") {
+    didSet {
+      UserDefaults.standard.set(alone, forKey: "updatesAlone")
+      if alone, able, next != nil { install() }
+    }
+  }
   @Published var daily = UserDefaults.standard.object(forKey: "daily") as? Bool ?? true {
     didSet {
       UserDefaults.standard.set(daily, forKey: "daily")
-      if daily { look() } else { next = nil }
+      if daily { Task { _ = await look() } }
     }
   }
 
@@ -54,7 +66,7 @@ final class Update: ObservableObject {
       let u = (o["url"] as? String).flatMap(URL.init), u.scheme == "https",
       u.host == "claudi.botomat.co.il" || (u.host == "github.com" && u.path.hasPrefix("/neriyabudraham/claudi/") && !u.path.contains(".."))
     else { return nil }
-    return Next(version: Shared.tidy(v, 20), build: b, url: u, sum: s)
+    return Next(version: Shared.tidy(v, 20), build: b, url: u, sum: s, what: Shared.tidy(o["what"] as? String ?? "", 240))
   }
   private static let net: URLSession = {
     let c = URLSessionConfiguration.ephemeral
@@ -67,30 +79,85 @@ final class Update: ObservableObject {
   }()
 
   func start() {
+    let d = UserDefaults.standard
+    let now = Self.build(.main)
+    let before = d.integer(forKey: "lastBuild")
+    d.set(now, forKey: "lastBuild")
+    if before > 0, now > before { Conductor.shared.notice("עודכנתי לגרסה \(Self.version).") }
     Task.detached(priority: .utility) {
       guard Self.mine else { return }
       await MainActor.run { self.able = true }
       while true {
-        await self.ask()
+        if await MainActor.run(body: { self.daily }) { await self.daybreak() }
         try? await Task.sleep(for: .seconds(24 * 3600))
       }
     }
   }
-  func look() { Task.detached(priority: .utility) { if Self.mine { await self.ask() } } }
-  private func ask() async {
-    guard daily, let (d, r) = try? await Self.net.data(from: Self.news), (r as? HTTPURLResponse)?.statusCode == 200 else { return }
-    let n = Self.read(d, now: Self.build(.main))
-    await MainActor.run { if !self.busy { self.next = n } }
+  /// The daily look. It speaks up once for every version, and does it alone only for those who chose that.
+  @MainActor private func daybreak() async {
+    await look()
+    guard let n = next, able else { return }
+    if alone {
+      install()
+      return
+    }
+    let d = UserDefaults.standard
+    if d.integer(forKey: "toldBuild") < n.build {
+      d.set(n.build, forKey: "toldBuild")
+      Conductor.shared.notice("יש לי גרסה חדשה, \(n.version). אפשר להגיד ״תעדכן את עצמך״, או ללחוץ על השמש למעלה.")
+    }
+  }
+  /// Look now, whoever built this copy. What it found is in next or in seen.
+  @discardableResult @MainActor func look() async -> Next? {
+    if busy || looking { return next }
+    looking = true
+    defer { looking = false }
+    guard let (d, r) = try? await Self.net.data(from: Self.news), (r as? HTTPURLResponse)?.statusCode == 200,
+      (try? JSONSerialization.jsonObject(with: d)) is [String: Any]
+    else {
+      seen = .failed
+      return next
+    }
+    next = Self.read(d, now: Self.build(.main))
+    seen = next == nil ? .current : nil
+    word = nil
+    return next
+  }
+  static func words(_ n: Next?, _ s: Seen?, able: Bool, version: String) -> String {
+    if let n {
+      return able
+        ? "יש גרסה חדשה, \(n.version). אפשר להגיד ״תעדכן את עצמך״." : "יש גרסה חדשה, \(n.version). העותק הזה לא מתעדכן לבד, צריך להוריד אותה מהאתר."
+    }
+    return s == .failed ? "לא הצלחתי לבדוק עכשיו אם יש גרסה חדשה. אפשר לנסות שוב בעוד רגע." : "זאת הגרסה האחרונה, \(version)."
+  }
+  /// Asked for in words or from the menu: look, and with go also do it. Returns what to say.
+  @MainActor func asked(go: Bool) async -> String {
+    let n = await look()
+    if !go || n == nil { return Self.words(n, seen, able: able, version: Self.version) }
+    if !able {
+      NSWorkspace.shared.open(Self.page)
+      return "העותק הזה לא מתעדכן לבד. פתחתי את דף ההורדה של גרסה \(n!.version)."
+    }
+    install()
+    return "מתעדכן לגרסה \(n!.version). חוזר בעוד רגע."
+  }
+  static let page = URL(string: "https://claudi.botomat.co.il")!
+  @MainActor private static var occupied: Bool {
+    Conductor.shared.busy || Conductor.shared.mouth.speaking || Crew.shared.active || Runs.shared.active
   }
 
   func install() {
-    guard let n = next, !busy else { return }
+    guard let n = next, able, !busy else { return }
     busy = true
     word = nil
     Task.detached {
       do {
         let app = try await Self.fetch(n)
         let here = Bundle.main.bundleURL
+        while await Self.occupied {
+          await MainActor.run { self.word = "הגרסה החדשה כאן. מחכה לסוף העבודה ומפעיל מחדש." }
+          try? await Task.sleep(for: .seconds(1))
+        }  // never in the middle of something
         _ = try FileManager.default.replaceItemAt(here, withItemAt: app)
         log("update: \(n.version) (\(n.build))")
         await MainActor.run { Place.reopen(here) }
@@ -103,6 +170,7 @@ final class Update: ObservableObject {
         await MainActor.run {
           self.busy = false
           self.word = why
+          Conductor.shared.notice("העדכון לא הצליח. \(why)")
         }
       }
     }
@@ -130,16 +198,51 @@ struct UpdateView: View {
           Text(verbatim: "גרסה \u{2066}\(n.version)\u{2069} מוכנה.")
           Spacer()
           if u.busy {
-            ProgressView().controlSize(.small)
-          } else {
+            ProgressView().controlSize(.small).accessibilityLabel("מתעדכן")
+          } else if u.able {
             Button("עדכון והפעלה מחדש") { u.install() }.buttonStyle(.borderedProminent).tint(Color.coral)
+          } else {
+            Link("להורדה מהאתר", destination: Update.page)
           }
         }
+        if !n.what.isEmpty { Text(verbatim: n.what).fixedSize(horizontal: false, vertical: true) }
         if let w = u.word {
           Hint(w)
-          Link("להורדה מהאתר", destination: URL(string: "https://claudi.botomat.co.il")!).font(.callout)
+          if !u.busy { Link("להורדה מהאתר", destination: Update.page).font(.callout) }
+        } else if !u.able {
+          Hint("העותק הזה נבנה מהקוד, ולכן הוא לא מתעדכן לבד.")
         }
       }
+    }
+  }
+}
+
+// Always there: which version this is, and a look whenever they like.
+struct VersionLine: View {
+  @ObservedObject var u = Update.shared
+  private var line: String {
+    if let n = u.next { return "גרסה \u{2066}\(Update.version)\u{2069}. גרסה \u{2066}\(n.version)\u{2069} מוכנה." }
+    switch u.seen {
+    case .current?: return "גרסה \u{2066}\(Update.version)\u{2069}. זאת הגרסה האחרונה."
+    case .failed?: return "גרסה \u{2066}\(Update.version)\u{2069}. הבדיקה לא הצליחה, אפשר לנסות שוב."
+    case nil: return "גרסה \u{2066}\(Update.version)\u{2069}"
+    }
+  }
+  var body: some View {
+    HStack {
+      Text(verbatim: line)
+      Spacer()
+      if u.looking || u.busy {
+        ProgressView().controlSize(.small).accessibilityLabel(u.busy ? "מתעדכן" : "בודק")
+      } else if u.next != nil, u.able {
+        Button("עדכון עכשיו") { u.install() }
+      } else {
+        Button("בדיקת עדכון") { Task { await u.look() } }
+      }
+    }
+    if u.able {
+      Toggle("לבדוק פעם ביום אם יש גרסה חדשה", isOn: $u.daily)
+      if u.daily { Toggle("להתעדכן לבד כשאין עבודה פתוחה", isOn: $u.alone) }
     }
   }
 }

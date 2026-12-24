@@ -305,7 +305,7 @@ struct SettingsView: View {
       TextField("איך לקרוא לך", text: $c.userName).fromRight()
       LabeledContent("גודל") { Slider(value: $c.size, in: 80...260) { _ in k.stage?.resize() } }
       Toggle("להציג תמלול", isOn: $c.captions)
-      Toggle("לשאול לפני שליחה, מחיקה ותשלום", isOn: $c.askBeforeRisky)
+      Toggle("לשאול לפני שליחה, מחיקה או תשלום שלא ביקשתי", isOn: $c.askBeforeRisky)
       Toggle("לעבוד בתוך דפים בכרום, בלי העכבר", isOn: $c.inside)
       Toggle("ללמוד איך אני עובד מתוך ההיסטוריה של כרום (נשאר במחשב)", isOn: $c.history).onChange(of: c.history, initial: true) { _, v in
         sees = !v || Know.readable
@@ -320,7 +320,7 @@ struct SettingsView: View {
       Toggle("להפעיל עם הדלקת המחשב", isOn: $login).onChange(of: login) { _, v in
         try? v ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
       }
-      if up.able { Toggle("לבדוק פעם ביום אם יש גרסה חדשה", isOn: $up.daily) }
+      VersionLine()
     }
   }
   private var foot: some View {
@@ -335,7 +335,7 @@ struct SettingsView: View {
         Link("פרטיות", destination: URL(string: "https://claudi.botomat.co.il/privacy")!)
         Link("נגישות", destination: URL(string: "https://claudi.botomat.co.il/accessibility")!)
       }.font(.callout)
-      Hint("גרסה \u{2066}\(Update.version)\u{2069}. פרויקט עצמאי, לא קשור ל-Anthropic ולא מאושר על ידה.")
+      Hint("פרויקט עצמאי, לא קשור ל-Anthropic ולא מאושר על ידה.")
     }
   }
 }

@@ -125,13 +125,23 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     add(c.hears ? "לכתוב לקלודי…" : "לכתוב לקלודי   ⌃⌥רווח", "", #selector(write))
     if !Ears.deaf { add(c.listening ? "כיבוי ההאזנה" : "הפעלת ההאזנה", "", #selector(mic)) }
     m.addItem(.separator())
-    if let n = Update.shared.next { add("גרסה \u{2066}\(n.version)\u{2069} מוכנה…", "", #selector(settings)) }
+    if Update.shared.busy {
+      add("מתעדכן…", "", #selector(settings))
+    } else if let n = Update.shared.next {
+      add("עדכון לגרסה \u{2066}\(n.version)\u{2069}", "", #selector(update))
+    } else {
+      add("בדיקת עדכון", "", #selector(update))
+    }
     add("הגדרות…", ",", #selector(settings))
     add("יציאה", "q", #selector(quit))
   }
   @objc func tap() { Conductor.shared.tap() }
   @objc func write() { Pen.shared.show() }
   @objc func mic() { Conductor.shared.setListening(!Conductor.shared.listening) }
+  @objc func update() {
+    let known = Update.shared.next != nil
+    Task { @MainActor in Conductor.shared.notice(await Update.shared.asked(go: known)) }
+  }
   @objc func quit() { NSApp.terminate(nil) }
   func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { Place.wrong }
   func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool {
@@ -140,6 +150,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }  // opened again from Applications: they look for a window
   func applicationWillTerminate(_ n: Notification) {
     if !Place.wrong { Shared.shared.flush() }
+    Runs.shared.stopAll()
     Fall.over()
   }
   static func room<V: View>(_ v: V, _ w: CGFloat, _ h: CGFloat) -> NSWindow {

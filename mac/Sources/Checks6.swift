@@ -82,8 +82,10 @@ extension Checks {
       "https://github.com/neriyabudraham/claudi/../../someone/a.zip", "https://claudi.botomat.co.il.example.com/a.zip",
     ]
     ok(
-      foreign.allSatisfy { news(8, $0, good) == nil } && news(8, here, "abc") == nil && Update.read(Data("<html>".utf8), now: 7) == nil,
-      "update: from nowhere else, and never without a sum")
+      foreign.allSatisfy { news(8, $0, good) == nil } && news(8, here, "abc") == nil
+        && Update.words(nil, .current, able: true, version: "1.1").contains("1.1")
+        && Update.words(nil, .failed, able: true, version: "1.1") != Update.words(nil, .current, able: true, version: "1.1")
+        && Update.read(Data("<html>".utf8), now: 7) == nil, "update: from nowhere else, and never without a sum")
 
     let screen = NSRect(x: 0, y: 25, width: 1440, height: 850)
     for f in [

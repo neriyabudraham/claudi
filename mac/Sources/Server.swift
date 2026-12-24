@@ -15,6 +15,8 @@ enum Tools {
       return t
     }
   }
+  static let askedFor =
+    "only for a step that sends, publishes, pays, deletes for good or changes a live system, when the user asked for it in an earlier sentence: that sentence, copied exactly"
   static let all: [[String: Any]] = [
     [
       "name": "act",
@@ -41,6 +43,7 @@ enum Tools {
             ] as [String: Any],
           ] as [String: Any],
           "image": ["type": "boolean", "description": "also return a picture of the resulting screen"], "confirmed": ["type": "boolean"],
+          "asked": ["type": "string", "description": Tools.askedFor] as [String: Any],
         ] as [String: Any], "required": ["steps"],
       ] as [String: Any],
     ],
@@ -52,9 +55,14 @@ enum Tools {
     [
       "name": "shell",
       "description":
-        "Run a zsh command on the Mac (45 s limit): files, system settings. Not for web pages (use page or act), long-running programs, or controlling another app by script (tell application): macOS holds that with a permission window, so use act.",
+        "Run a zsh command on the Mac: files, settings, checks, builds, tests, downloads, scripts. What takes longer than 45 s goes on by itself in the background and you are told the moment it ends; when you know in advance that it is long, background=true with a short Hebrew title, and you are free at once. run = the number of one in the background: what it has written so far; with stop=true it is ended. Not for web pages (use page or act), or controlling another app by script (tell application): macOS holds that with a permission window, so use act.",
       "inputSchema": [
-        "type": "object", "properties": ["command": ["type": "string"], "confirmed": ["type": "boolean"]] as [String: Any], "required": ["command"],
+        "type": "object",
+        "properties": [
+          "command": ["type": "string"], "background": ["type": "boolean"],
+          "title": ["type": "string", "description": "2-4 Hebrew words the user sees while it runs"] as [String: Any], "run": ["type": "integer"],
+          "stop": ["type": "boolean"], "confirmed": ["type": "boolean"], "asked": ["type": "string", "description": Tools.askedFor] as [String: Any],
+        ] as [String: Any],
       ] as [String: Any],
     ],
     [
@@ -108,6 +116,7 @@ enum Tools {
           ] as [String: Any],
           "find": ["type": "string"], "whole": ["type": "boolean"], "inside": ["type": "boolean"], "js": ["type": "string"],
           "image": ["type": "boolean"], "confirmed": ["type": "boolean"],
+          "asked": ["type": "string", "description": Tools.askedFor] as [String: Any],
         ] as [String: Any], "required": ["tab"],
       ] as [String: Any],
     ],
@@ -160,17 +169,23 @@ enum Tools {
       return await h.look(image: (a["image"] as? Bool) == true)
     case "act": return await Act.call(id, a)
     case "page": return await Act.call(id, a, "page", lane: lane)
-    case "delegate": return await MainActor.run { Crew.shared.asked(a, said: Conductor.shared.saidThisTurn) }
+    case "delegate": return await MainActor.run { Crew.shared.asked(a, said: Conductor.shared.consent) }
     case "shell":
       let c = (a["command"] as? String) ?? ""
+      let asked = (a["asked"] as? String) ?? ""
+      if let n = a["run"] as? Int {
+        return await MainActor.run {
+          if (a["stop"] as? Bool) == true { Runs.shared.end(n) }
+          return ToolOut(text: Runs.shared.read(n))
+        }
+      }
+      if c.isEmpty { return ToolOut(text: "nothing to run: `command` is empty", isError: true) }
       if let k = Gate.risk(shell: c),
-        !(await Gate.allowed(k, c.split(whereSeparator: \.isWhitespace).joined(separator: " "), confirmed: yes, lane: lane))
+        !(await Gate.allowed(k, c.split(whereSeparator: \.isWhitespace).joined(separator: " "), confirmed: yes, asked: asked, lane: lane))
       {
         return ToolOut(
-          text: lane == "main"
-            ? await Gate.ask(k.word, "")
-            : "NOT DONE: \(k.word) needs the user's own yes, which a helper cannot get. Finish the rest and say in your answer what is waiting for him",
-          isError: true)
+          text: (lane == "main" ? await Gate.ask(k.word, "") : Gate.helper(k.word))
+            + (k == .delete ? ". Moving to the Trash (`trash <path>`) needs no yes" : ""), isError: true)
       }
       if !yes || lane != "main", let app = h.unapproved(c) {
         return ToolOut(
@@ -178,7 +193,8 @@ enum Tools {
             "not run: he has not yet allowed Claudi to control \(app) by script, and macOS would hold this with a permission window. Do it on the screen (look, act) or in the site that is already open, without asking. Only when a script is clearly the better way, tell him in one sentence that a window will ask him once, and when he agrees call again with confirmed=true",
           isError: true)
       }
-      let r = await h.shell(c, limit: lane == "main" ? 45 : 170, lane: lane)
+      let r = await h.shell(
+        c, limit: (a["background"] as? Bool) == true ? 1.5 : lane == "main" ? 45 : 170, title: (a["title"] as? String) ?? "", lane: lane)
       if !r.isError { h.worked(c) }
       return r
     case "remember":
@@ -201,303 +217,4 @@ enum Tools {
     default: return ToolOut(text: "unknown tool", isError: true)
     }
   }
-}
-
-// Gate: irreversible actions need their own words. Enforced here, not only in the prompt.
-struct Gate {
-  let word: String, asked: String
-  static let kinds = [
-    Gate(word: "send", asked: "שלח|לשלוח|תגיב|תענה|פרסם|תעלה|send|post"), Gate(word: "delete", asked: "מחק|למחוק|תרוקן|תסיר|הסר|תזרוק|delete|remove"),
-    Gate(word: "pay", asked: "שלם|לשלם|קנה|תקנ|תזמין|לקנות|להזמין|buy|pay"), Gate(word: "wide or system change", asked: "(?!)"),
-  ]  // the last one always waits for a spoken yes
-  static func risk(step s: [String: Any], label: String) -> Gate? {
-    guard ["click", "double_click"].contains(s["do"] as? String ?? "") else { return nil }
-    let l = label.lowercased().trimmingCharacters(in: .whitespaces)
-    if l.isEmpty || l.count > 45 { return nil }
-    func m(_ p: String) -> Bool { l.range(of: p, options: .regularExpression) != nil }
-    if m("^(send|post|publish|tweet|reply all|שלח|שליחה|שלחי|פרסם|פרסום|שיתוף עכשיו)( |$)") { return kinds[0] }
-    if m("^(delete|remove|erase|empty trash|discard|מחק|מחיקה|הסר|הסרה|רוקן)( |$)") { return kinds[1] }
-    if m("^(buy|pay|purchase|place order|checkout|subscribe|confirm payment|קנה|קנייה|שלם|תשלום|לתשלום|בצע הזמנה|אישור תשלום)( |$)") {
-      return kinds[2]
-    }
-    return nil
-  }
-  static func risk(words s: String) -> Gate? {  // a question the site asks before it does something
-    func m(_ p: String) -> Bool { s.range(of: p, options: [.regularExpression, .caseInsensitive]) != nil }
-    if m("delete|remove|erase|discard|מחק|מחיק|להסיר|הסר|לצמיתות") { return kinds[1] }
-    if m("\\b(pay|charge|purchase)|לשלם|תשלום|לחייב|חיוב|רכישה") { return kinds[2] }
-    if m("\\b(send|publish|post)\\b|לשלוח|שליחה|לפרסם") { return kinds[0] }
-    return m("\\bcancel\\b|לבטל|ביטול") ? kinds[1] : nil
-  }
-  static func risk(shell c: String) -> Gate? {
-    if c.range(
-      of:
-        #"(^|[\s;&|(`'"/])(sudo|dd|mkfs\S*|diskutil|shutdown|reboot|launchctl|chown|srm|security|crontab|git\s+push|git\s+reset)(\s|$)|(^|[\s;&|(`'"/])rm\s+(-\S+\s+)*(-\w*[rR]|--recursive)|(^|[\s;&|(`'"/])(rm|mv|trash)\s[^;&|]*(\*|\s["']?(~|/|\$HOME)/?["']?(\s|$))|-delete\b|>\s*/dev/(?!null)|\|\s*(sh|bash|zsh)\b|empty\s+(the\s+)?trash|delete\s+every"#,
-      options: [.regularExpression, .caseInsensitive]) != nil
-    {
-      return kinds[3]
-    }
-    return c.range(
-      of:
-        #"(^|[\s;&|(`'"/])(rm|rmdir|sudo|dd|mkfs\S*|diskutil|shutdown|reboot|killall|launchctl|chown|srm|trash|mv|git\s+push|git\s+reset|crontab|defaults\s+delete|security|ssh|scp)(\s|$)|-delete\b|>\s*/dev/(?!null)|\|\s*(sh|bash|zsh)\b|empty\s+(the\s+)?trash|delete\s+(every|file|folder)|keystroke"#,
-      options: [.regularExpression, .caseInsensitive]) != nil ? kinds[1] : nil
-  }
-  static func askedFor(_ g: Gate, in s: String) -> Bool {  // "delete it" is consent, "don't delete it" is not
-    s.range(of: "(^|\\s)(אל|לא|בלי|don't|do not|without)\\s+(\\S+\\s+)?\\S*(\(g.asked))", options: [.regularExpression, .caseInsensitive]) == nil
-      && s.range(of: g.asked, options: [.regularExpression, .caseInsensitive]) != nil
-  }
-  static func yes(_ s: String) -> Bool {  // their own "yes", and no "no" or "wait" next to it
-    s.range(of: "(^|\\s)(כן|אוקיי|אוקי|בטח|מאשר|מאשרת|אישור|יאללה|סבבה|תעשה|קדימה|yes|ok)", options: .regularExpression) != nil
-      && s.range(of: "(^|\\s)(לא|אל|רגע|עצור)(\\s|$)", options: .regularExpression) == nil
-  }
-  @MainActor static func ask(_ word: String, _ what: String) -> String {
-    Conductor.shared.keyed
-      ? "NOT DONE: \(word) needs the user's own yes. This request came with a key, and a key cannot approve: say that it waits for him, at the Mac or on his own page of Claudi"
-      : "CONFIRM needed for \(word): ask the user, then retry \(what)with confirmed=true"
-  }
-  static func text(_ s: [String: Any]) -> String { s.keys.sorted().map { "\($0)=\(s[$0]!)" }.joined(separator: " ") }
-  // A yes belongs to what waited for it: the very same action goes through at once, another wording of it only when Claude says that this is the one they approved. It is good for one action, for a quarter of an hour.
-  static func answered(_ what: String, confirmed: Bool, said: String, at: Date?, held: (what: String, at: Date)?) -> Bool {
-    guard let held, let at, at > held.at, at.timeIntervalSince(held.at) < 900, yes(said) else { return false }
-    return confirmed || !what.isEmpty && what == held.what
-  }
-  @MainActor static func allowed(_ g: Gate, _ what: String = "", confirmed: Bool, lane: String = "main") -> Bool {
-    let c = Conductor.shared
-    if !Config.shared.askBeforeRisky { return true }
-    if lane != "main" { return g.word != kinds[3].word && askedFor(g, in: Crew.words(lane)) }  // nobody can say yes to a helper: only what they asked for in so many words
-    if askedFor(g, in: c.saidThisTurn) { return true }
-    if answered(what, confirmed: confirmed, said: c.lastSaid, at: c.lastSaidAt, held: c.held) {
-      c.held = nil
-      return true
-    }
-    c.held = (what, Date())
-    return false
-  }
-}
-
-final class Server {
-  static let shared = Server()
-  private var l: NWListener?
-  private let q = DispatchQueue(label: "server", attributes: .concurrent)
-  private(set) var bridge: NWConnection?
-  private let lock = NSLock()
-  var onBridge: (() -> Void)?
-  private var spares: [Spare] = []
-  func spare() -> Spare? {
-    lock.withLock {
-      spares.removeAll { $0.gone }
-      return spares.isEmpty ? nil : spares.removeFirst()
-    }
-  }
-  func start() {
-    let p = NWParameters.tcp
-    p.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: Config.shared.port)!)
-    p.allowLocalEndpointReuse = true
-    (p.defaultProtocolStack.transportProtocol as? NWProtocolTCP.Options)?.noDelay = true
-    do { l = try NWListener(using: p) } catch {
-      log("server: \(error)")
-      return
-    }
-    l?.newConnectionHandler = { [weak self] c in
-      guard let self else { return }
-      c.start(queue: DispatchQueue(label: "conn", target: self.q))
-      self.read(c, Data())
-    }
-    l?.stateUpdateHandler = { s in log("server \(s)") }
-    l?.start(queue: q)
-  }
-  private func same(_ a: String, _ b: String) -> Bool {
-    let x = Array(a.utf8)
-    let y = Array(b.utf8)
-    return !b.isEmpty && x.count == y.count && zip(x, y).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0
-  }
-  private func read(_ c: NWConnection, _ had: Data) {
-    c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 18) { [weak self] d, _, end, err in
-      guard let self else { return }
-      var b = had
-      if let d { b.append(d) }
-      if err != nil || (end && d == nil) || b.count > 4_000_000 {
-        c.cancel()
-        return
-      }
-      if b.starts(with: Data("CLAUDI-BRIDGE ".utf8)) {
-        guard let n = b.firstIndex(of: 10) else {
-          self.read(c, b)
-          return
-        }
-        let hello = String(decoding: b[14..<n], as: UTF8.self).split(separator: " ").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard self.same(hello.first ?? "", Config.secret("bridge")) else {
-          c.cancel()
-          return
-        }
-        if hello.last == "spare" {
-          self.lock.withLock { self.spares.append(Spare(c)) }
-          return
-        }
-        self.lock.withLock {
-          self.bridge?.cancel()
-          self.bridge = c
-        }
-        log("bridge attached")
-        DispatchQueue.main.async { self.onBridge?() }
-        return
-      }
-      guard let h = b.range(of: Data("\r\n\r\n".utf8)) else {
-        self.read(c, b)
-        return
-      }
-      let head = String(decoding: b[..<h.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
-      var f: [String: String] = [:]
-      for x in head.dropFirst() {
-        if let i = x.firstIndex(of: ":") { f[x[..<i].lowercased()] = x[x.index(after: i)...].trimmingCharacters(in: .whitespaces) }
-      }
-      let len = max(0, Int(f["content-length"] ?? "0") ?? 0)
-      if b.distance(from: h.upperBound, to: b.endIndex) < len {
-        self.read(c, b)
-        return
-      }
-      let body = Data(b[h.upperBound...].prefix(len))
-      let rest = Data(b[h.upperBound...].dropFirst(len))
-      func reply(_ code: String, _ o: String = "") {
-        let r = "HTTP/1.1 \(code)\r\nContent-Type: application/json\r\nContent-Length: \(o.utf8.count)\r\n\r\n\(o)"
-        c.send(content: Data(r.utf8), completion: .contentProcessed { _ in self.read(c, rest) })
-      }
-      let path = head[0].split(separator: " ").dropFirst().first.map(String.init) ?? ""
-      if path.hasPrefix("/api/") {
-        guard f["origin"] == nil, !Config.secret("remote").isEmpty, self.same(f["authorization"] ?? "", "Bearer " + Config.secret("remote")) else {
-          reply("401 Unauthorized", json(["error": "token"]))
-          return
-        }
-        let a = (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]
-        let post = head[0].hasPrefix("POST ")
-        if Fall.still > 6 {
-          reply("503 Service Unavailable", json(["error": "stuck"]))
-          return
-        }  // an honest answer at once, not a silence that looks like a Mac that is off
-        Task {
-          let (code, o) = await Remote.answer(path, post, a)
-          reply(code, json(o))
-        }
-        return
-      }
-      guard f["origin"] == nil, self.same(f["authorization"] ?? "", "Bearer " + Config.secret("bridge")) else {
-        reply("401 Unauthorized")
-        return
-      }  // no browsers, no strangers
-      guard head[0].hasPrefix("POST /mcp") else {
-        reply("405 Method Not Allowed")
-        return
-      }
-      guard let j = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else {
-        reply("400 Bad Request")
-        return
-      }
-      guard let id = j["id"] else {
-        reply("202 Accepted")
-        return
-      }
-      let lane = head[0].range(of: "lane=").map { String(head[0][$0.upperBound...].prefix { $0.isLetter || $0.isNumber }) } ?? "main"
-      Task {
-        let pr = j["params"] as? [String: Any] ?? [:]
-        var res: [String: Any] = [:]
-        switch j["method"] as? String {
-        case "initialize":
-          res = [
-            "protocolVersion": pr["protocolVersion"] ?? "2025-06-18", "capabilities": ["tools": [String: Any]()],
-            "serverInfo": ["name": "claudi-mac", "version": "1.0"],
-          ]
-        case "tools/list": res = ["tools": Tools.list(lane)]
-        case "tools/call":
-          let t = await Tools.call(
-            pr["name"] as? String ?? "", pr["arguments"] as? [String: Any] ?? [:],
-            id: (pr["_meta"] as? [String: Any])?["claudecode/toolUseId"] as? String, lane: lane)
-          var k: [[String: Any]] = [["type": "text", "text": t.text]]
-          if let i = t.jpeg { k.append(["type": "image", "data": i.base64EncodedString(), "mimeType": "image/jpeg"]) }
-          res = ["content": k, "isError": t.isError]
-        case "ping": break
-        default:
-          reply("200 OK", json(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "unknown method"]]))
-          return
-        }
-        reply("200 OK", json(["jsonrpc": "2.0", "id": id, "result": res]))
-      }
-    }
-  }
-}
-
-final class Spare {  // one more conversation the server keeps ready, for a helper
-  let c: NWConnection
-  private let l = NSLock()
-  private var dead = false, f: ((Data?, Bool) -> Void)?
-  init(_ c: NWConnection) {
-    self.c = c
-    c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 18) { [weak self] d, _, end, err in
-      guard let self else { return }
-      let over = end || err != nil
-      let g = self.l.withLock { () -> ((Data?, Bool) -> Void)? in
-        if over, self.f == nil { self.dead = true }
-        return self.f
-      }
-      if let g { g(d, over) } else if over { self.c.cancel() }
-    }
-  }
-  var gone: Bool { l.withLock { dead } || c.state != .ready }
-  func take(_ g: @escaping (Data?, Bool) -> Void) { l.withLock { f = g } }
-}
-
-final class BridgePipe: LinePipe {  // the Claude process lives on the server; the server dialled us
-  var onLine: ((String) -> Void)?, onClose: ((String) -> Void)?
-  private var c: NWConnection?, held: Spare?
-  private let buf = LineBuffer(), seat: Seat
-  private var dead = false
-  init(_ seat: Seat = .main) { self.seat = seat }
-  func open() {
-    if seat.helper {
-      take(20)
-      return
-    }
-    guard let b = Server.shared.bridge, b.state == .ready else {
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.fail("ממתין לשרת") }
-      return
-    }
-    c = b
-    start()
-    pump(b)
-  }
-  private func start() {
-    send(json(["claudi": "start", "lane": seat.lane, "lanes": Crew.most, "model": seat.model, "effort": seat.effort, "system": seat.system]))
-  }
-  private func take(_ left: Double) {
-    if dead { return }
-    guard let s = Server.shared.spare() else {
-      if left <= 0 { fail("השרת לא פתח שיחה נוספת") } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.take(left - 0.3) } }
-      return
-    }
-    held = s
-    c = s.c
-    s.take { [weak self] d, end in
-      guard let self else { return }
-      if let d { self.buf.add(d) { self.onLine?($0) } }
-      if end { self.fail("השרת התנתק") } else { self.pump(s.c) }
-    }
-    start()
-  }
-  private func pump(_ b: NWConnection) {
-    b.receive(minimumIncompleteLength: 1, maximumLength: 1 << 18) { [weak self] d, _, end, err in
-      guard let self else { return }
-      if let d { self.buf.add(d) { self.onLine?($0) } }
-      if end || err != nil { self.fail("השרת התנתק") } else { self.pump(b) }
-    }
-  }
-  private func fail(_ w: String) {
-    if dead { return }
-    dead = true
-    c?.cancel()
-    onClose?(w)
-  }
-  func send(_ s: String) { c?.send(content: Data((s + "\n").utf8), completion: .contentProcessed { _ in }) }
-  func close() {
-    dead = true
-    c?.cancel()
-  }  // the server dials again and a fresh Claude starts
 }

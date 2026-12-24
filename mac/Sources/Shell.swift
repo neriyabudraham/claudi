@@ -5,8 +5,18 @@ import ApplicationServices
 final class Sink: @unchecked Sendable {
   private let l = NSLock()
   private var d = Data(), end = false
-  func add(_ x: Data) { l.withLock { if x.isEmpty { end = true } else if d.count < 4_000_000 { d.append(x) } } }
+  func add(_ x: Data) {
+    l.withLock {
+      if x.isEmpty {
+        end = true
+      } else {
+        d.append(x)
+        if d.count > 4_000_000 { d.removeSubrange(200_000..<(d.count - 1_500_000)) }
+      }
+    }
+  }  // of a very long output the beginning and the end stay
   var data: Data { l.withLock { d } }
+  var text: String { String(decoding: data, as: UTF8.self) }
   var ended: Bool { l.withLock { end } }
 }
 
@@ -66,7 +76,7 @@ extension Hands {
     UserDefaults.standard.set(Array(Set((UserDefaults.standard.stringArray(forKey: "scripted") ?? []) + ids)).sorted(), forKey: "scripted")
   }
 
-  func shell(_ cmd: String, limit: Double = 45, patience: Double = 25, lane: String = "main") async -> ToolOut {
+  func shell(_ cmd: String, limit: Double = 45, patience: Double = 25, title: String = "", lane: String = "main") async -> ToolOut {
     let p = Process()
     let o = Pipe()
     let sink = Sink()
@@ -103,8 +113,16 @@ extension Hands {
         break
       }
       if t > limit {
-        Self.end(pid)
-        end = "stopped after \(Int(limit)) s"
+        if let n = await MainActor.run(body: { Runs.shared.keep(p, sink, title: title, command: cmd, at: t0) }) {
+          end =
+            "still running: it goes on by itself in the background as run \(n), and "
+            + (lane == "main"
+              ? "you are told the moment it ends. Go on with everything that does not depend on it; when nothing is left, say in one short sentence that it is running, and finish. Never wait for it or ask about it in a loop"
+              : "its end is told to the one who talks with the user. Finish the rest, and say in your answer that it is still running")
+        } else {
+          Self.end(pid)
+          end = "stopped after \(Int(t)) s: \(Runs.most) commands are already running in the background"
+        }
         break
       }
       if t > 0.9, t - looked > 0.6 {
@@ -126,13 +144,16 @@ extension Hands {
         break
       }
       if lane == "main", turn != now, t > 1 {
-        DispatchQueue.global().asyncAfter(deadline: .now() + max(1, limit - t)) { if p.isRunning { Self.end(pid) } }
-        end = "still running after \(Int(t)) s, left to finish by itself; he has just said something new, so answer that now"
+        let n = await MainActor.run { Runs.shared.keep(p, sink, title: title, command: cmd, at: t0) }
+        end =
+          "still running after \(Int(t)) s"
+          + (n.map { ", in the background as run \($0): you are told when it ends" } ?? ", left to finish by itself")
+          + "; they have just said something new, so answer that now"
         break
       }
     }
     if end.isEmpty { for _ in 0..<20 where !sink.ended { try? await Task.sleep(nanoseconds: 10_000_000) } }  // the last words of the output
-    var t = String(decoding: sink.data, as: UTF8.self)
+    var t = sink.text
     if t.count > 7000 { t = t.prefix(4500) + "\n…cut…\n" + t.suffix(2000) }
     if !end.isEmpty {
       log("shell: \(end.prefix(24))")

@@ -10,7 +10,7 @@ struct Quick {
   static func match(_ raw: String, quiet: Bool = Config.shared.quiet) -> Quick? {
     let s = norm(raw)
     guard !s.isEmpty, s.count < 60 else { return nil }
-    return voice(s, quiet) ?? keys(s) ?? sound(s) ?? answers(s) ?? open(s)
+    return voice(s, quiet) ?? keys(s) ?? sound(s) ?? answers(s) ?? version(s) ?? open(s)
   }
 
   // Only the words that matter: no punctuation, no vowel marks, no "קלודי", no politeness.
@@ -201,6 +201,26 @@ struct Quick {
   }
 
   // Small questions the Mac answers by itself.
+  // Himself: which version, is there a newer one, take it.
+  private static func version(_ s: String) -> Quick? {
+    let new = "(?:ה?גרסה|ה?גירסה|ה?גרסא|ה?גירסא)(?: (?:ה?חדשה|ה?אחרונה|שלך|של קלודי|של עצמך))?"
+    if m(s, "איזו? \(new)(?: (?:אתה|את|יש לך|מותקנת|זאת|זו))?|מה (?:מספר )?\(new)|באיזו? \(new) (?:אתה|את)|what version(?: are you)?") {
+      return Quick(name: "told his version") { "גרסה \(Update.version)." }
+    }
+    if m(
+      s,
+      "(?:תתעדכני?|תתעדכן לבד|(?:תעדכני?|עדכן|תשדרגי?|שדרג)(?: לי)? (?:את )?(?:עצמך|קלודי|\(new)|לגרסה (?:ה?חדשה|ה?אחרונה)|את עצמך לגרסה (?:ה?חדשה|ה?אחרונה))|(?:תתקין|תוריד|תוריד ותתקין)(?: לי)? (?:את )?(?:העדכון(?: שלך)?|\(new))|update yourself|update claudi)"
+    ) {
+      return Quick(name: "updating himself") { await Update.shared.asked(go: true) }
+    }
+    if m(
+      s,
+      "(?:תבדוק|תבדקי|בדוק)(?: לי)?(?: אם)?(?: יש)?(?: לך)? (?:עדכונים|עדכון|\(new))(?: שלך| לך| לקלודי)?|(?:האם )?יש(?: לך)? (?:עדכון(?: (?:חדש|לקלודי|לך))?|\(new))|אתה (?:מעודכן|בגרסה האחרונה)|check for updates"
+    ) {
+      return Quick(name: "looked for a newer version of himself") { await Update.shared.asked(go: false) }
+    }
+    return nil
+  }
   private static func answers(_ s: String) -> Quick? {
     let he = Locale(identifier: "he_IL")
     let now = Date()

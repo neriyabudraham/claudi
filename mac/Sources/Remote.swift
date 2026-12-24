@@ -58,7 +58,14 @@ enum Remote {
       await MainActor.run { Conductor.shared.remote(s, himself: him) }
       return ("200 OK", ["text": s, "after": id])
     case (true, "/api/stop"):
-      await MainActor.run { if let h = a["helper"] as? String, !h.isEmpty { Crew.shared.stop(h) } else { Conductor.shared.stop() } }
+      await MainActor.run {
+        if let h = a["helper"] as? String, !h.isEmpty {
+          Crew.shared.stop(h)
+          for r in Runs.shared.all where r.title == h { Runs.shared.end(r.id) }
+        } else {
+          Conductor.shared.stop()
+        }
+      }
       return ("200 OK", await status())
     case (true, "/api/voice"):
       await MainActor.run {
@@ -79,8 +86,9 @@ enum Remote {
     return [
       "ok": true, "busy": c.busy, "awake": c.awake, "listening": c.listening, "trouble": c.trouble ?? "", "voice": !k.quiet, "speed": k.speed,
       "locked": locked, "front": NSWorkspace.shared.frontmostApplication?.localizedName ?? "", "last": Diary.shared.last,
-      "helpers": Crew.shared.jobs.map { ["title": $0.title, "seconds": Int(-$0.at.timeIntervalSinceNow)] as [String: Any] },
-      "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
+      "helpers": (Crew.shared.jobs.map { ($0.title, $0.at) } + Runs.shared.all.map { ($0.title, $0.at) }).map {
+        ["title": $0.0, "seconds": Int(-$0.1.timeIntervalSinceNow)] as [String: Any]
+      }, "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
     ]
   }
 }

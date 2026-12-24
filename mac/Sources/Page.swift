@@ -45,7 +45,10 @@ extension Act {
           "\(i + 1). "
           + (try await p.step(x) { k in  // this one never runs ahead of the whole call
             guard await self.whole() else { throw Stopped() }
-            if !(await Gate.allowed(k, "\(tab) \(Gate.text(x))", confirmed: self.l.withLock { self.yes }, lane: self.lane)) {
+            if !(await Gate.allowed(
+              k, "\(tab) \(Gate.text(x))", confirmed: self.l.withLock { self.yes }, asked: self.l.withLock { self.args["asked"] as? String ?? "" },
+              lane: self.lane))
+            {
               throw Held(word: k.word)
             }
           })

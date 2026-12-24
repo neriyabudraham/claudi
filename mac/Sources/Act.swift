@@ -256,7 +256,7 @@ final class Act {
             h.aimed = nil
             return off
           }
-          if !(await Gate.allowed(k, Gate.text(s), confirmed: l.withLock { yes }, lane: lane)) {
+          if !(await Gate.allowed(k, Gate.text(s), confirmed: l.withLock { yes }, asked: l.withLock { args["asked"] as? String ?? "" }, lane: lane)) {
             h.aimed = nil
             done.append("\(i + 1). " + (await Gate.ask(k.word, "this step ")))
             failed = true

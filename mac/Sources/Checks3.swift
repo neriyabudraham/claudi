@@ -27,6 +27,18 @@ extension Checks {
       let n = name(s, true)
       ok(n != "-" && (w.isEmpty || n.contains(w)), "instant: \(s) → \(n)")
     }
+    for s in [
+      "תעדכן את עצמך", "קלודי, תתעדכן", "תעדכן גרסה", "תעדכן לי את קלודי", "תשדרג את עצמך", "תתקין את העדכון", "תעדכן את הגרסה", "update yourself",
+    ] { ok(name(s, true) == "updating himself", "updates himself: \(s) → \(name(s, true))") }
+    for s in ["יש עדכון?", "יש לך גרסה חדשה?", "תבדוק אם יש עדכון", "תבדוק עדכונים", "אתה מעודכן?"] {
+      ok(name(s, true) == "looked for a newer version of himself", "looks for a version: \(s) → \(name(s, true))")
+    }
+    for s in ["איזו גרסה אתה?", "מה הגרסה שלך", "איזה גרסה יש לך"] {
+      ok(name(s, true) == "told his version", "tells his version: \(s) → \(name(s, true))")
+    }
+    for s in [
+      "תעדכן את הלקוח שהכול מוכן", "תעדכן את המחיר באתר", "יש עדכון ממיכל?", "תעדכן אותי מה קורה", "תעדכן את הגרסה של האתר", "יש גרסה חדשה של כרום?",
+    ] { ok(name(s, true) == "-", "not about himself: \(s) → \(name(s, true))") }
     let t0 = Date()
     for _ in 0..<200 { _ = Quick.match("תבדוק בבקשה מה קורה עם ההזמנות של אתמול ותגיד לי", quiet: true) }
     let ms = Date().timeIntervalSince(t0) * 5
