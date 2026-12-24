@@ -1,0 +1,92 @@
+name: Windows app
+on:
+  push:
+    branches: [main, 'try/**']
+    paths: ['windows/**', .github/workflows/windows.yml]
+  pull_request:
+    paths: ['windows/**', .github/workflows/windows.yml]
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        working-directory: windows
+        run: |
+          dotnet --version
+          dotnet build Claudi.csproj -c Release -o ../out/app
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet publish Tests/Tests.csproj -c Release -r win-x64 --self-contained -o ../out/tests
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item Tests/words.json, dev/mind.mjs ../out/tests
+          Get-FileHash ../out/app/Claudi.exe | Format-List
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Claudi-windows-unsigned
+          path: out/app/Claudi.exe
+          retention-days: 5
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests
+          path: out/tests
+          retention-days: 1
+          if-no-files-found: error
+  try:
+    name: ${{ matrix.on }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [windows-2022, windows-2025, windows-11-arm] # the first is the closest to Windows 10
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: got
+      - name: The parts
+        run: |
+          got/tests/Tests.exe got/tests/words.json
+          exit $LASTEXITCODE
+      - name: The app itself, with a stand-in for the model
+        run: |
+          New-Item -ItemType Directory shots | Out-Null
+          $mind = Start-Process node -ArgumentList 'got/tests/mind.mjs', '8471' -RedirectStandardOutput shots/mind.log -PassThru -WindowStyle Hidden
+          $env:ANTHROPIC_BASE_URL = 'http://127.0.0.1:8471'; $env:ANTHROPIC_API_KEY = 'nobody'
+          $p = Start-Process got/Claudi-windows-unsigned/Claudi.exe -ArgumentList '--check', "$pwd\shots\checks.json", '--shots', "$pwd\shots", '--brain' -PassThru
+          if (-not $p.WaitForExit(420000)) { 'it did not end'; $p.Kill(); $late = $true }
+          Stop-Process $mind -ErrorAction SilentlyContinue
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          if (-not (Test-Path shots/checks.json)) { 'no results'; Get-ChildItem $env:TEMP\claudi-check-*\claudi.log | Get-Content -Encoding UTF8; exit 1 }
+          $r = Get-Content shots/checks.json -Raw -Encoding UTF8 | ConvertFrom-Json
+          foreach ($c in $r.checks) { if ($c.ok) { "ok    $($c.what)" } else { "FAIL  $($c.what): $($c.saw)" } }
+          "APP good $($r.good) bad $($r.bad) in $($r.seconds) s"
+          if ($r.bad -or $late) { exit 1 }
+      - name: The first start
+        if: always()
+        run: |
+          $p = Start-Process got/Claudi-windows-unsigned/Claudi.exe -PassThru; Start-Sleep 6
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $s = [Windows.Forms.SystemInformation]::VirtualScreen; $b = New-Object Drawing.Bitmap $s.Width, $s.Height
+          [Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location, [Drawing.Point]::Empty, $s.Size); $b.Save("$pwd\shots\first.png")
+          if ($p.HasExited) { 'it is not running'; Get-Content $env:LOCALAPPDATA\Claudi\claudi.log; exit 1 }
+          $again = Start-Process got/Claudi-windows-unsigned/Claudi.exe -PassThru; if (-not $again.WaitForExit(8000)) { 'a second one stayed open'; exit 1 }
+          $m = Get-Process -Id $p.Id; "running, $([int]($m.WorkingSet64 / 1MB)) MB, $([math]::Round($m.CPU, 1)) s of processor"; Copy-Item $env:LOCALAPPDATA\Claudi\claudi.log shots/first.log -ErrorAction SilentlyContinue; Stop-Process $p
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: seen-${{ matrix.on }}
+          path: shots
+          retention-days: 5

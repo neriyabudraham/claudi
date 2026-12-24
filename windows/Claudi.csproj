@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Claudi</AssemblyName>
+    <RootNamespace>Claudi</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Resources/claudi.ico</ApplicationIcon>
+    <Version>1.2.0</Version>
+    <Product>Claudi</Product>
+    <AssemblyTitle>Claudi</AssemblyTitle>
+    <Company>Botomat</Company>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Core/*.cs;App/*.cs" />
+    <EmbeddedResource Include="Resources/*.*" LogicalName="%(Filename)%(Extension)" />
+    <Reference Include="PresentationFramework;PresentationCore;WindowsBase;System.Xaml;System.Windows.Forms;System.Drawing;UIAutomationClient;UIAutomationTypes;Microsoft.CSharp" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

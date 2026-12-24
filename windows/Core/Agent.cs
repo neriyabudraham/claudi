@@ -1,0 +1,56 @@
+// Agent: between the user, Claude and the hands. It keeps going until the work is done, and it never ends in silence.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace Claudi;
+
+public sealed class Agent : IDisposable {
+  public readonly Store Store; public readonly Conversation Talk = new(); public readonly Runs Runs; public readonly Tools Tools; public readonly Brain Brain; readonly Mcp mcp; readonly Turns q = new();
+  readonly StringBuilder text = new(); readonly List<string> past = []; bool used, nudged, any, stopping;
+  /// <summary>All of these come one at a time, not on the thread of the window.</summary>
+  public event Action<string>? Text, Doing, Trouble; public event Action<bool>? Busy; public event Action? Released, Missing;
+  public const string Silent = "עצרתי באמצע, וקלוד לא אמר למה. אם כותבים ״תמשיך״, אני חוזר לזה.";
+  const string Nudge = "[You stopped without telling the user anything. If what they asked for is not finished, go on with it now, to the end, without asking them whether to. If it is finished, say in one short sentence what came of it. If something stops you, say exactly what.]";
+
+  public Agent(string folder, string home, string windows, IHands hands) {
+    Store = new(folder); Runs = new(home); Tools = new(Store, Talk, Runs, hands); mcp = new(Tools.List, Tools.Call);
+    Brain = new(q, Path.Combine(folder, "run")) { Url = $"http://127.0.0.1:{mcp.Port}/mcp?lane=main", Key = mcp.Key, Working = () => Tools.Working, Model = () => Store.Text("model", "claude-opus-5-6"), System = () => Prompt.System(Store, windows, DateTime.Now) + Past() };
+    Brain.Word += w => { if (w == "\n" && (text.Length == 0 || text[text.Length - 1] == '\n')) return; text.Append(w); if (w.Trim().Length > 0) any = true; Show(); };
+    Brain.Tool += n => { used = true; any = false; Doing?.Invoke(n); };
+    Brain.Done += End; Brain.Missing += () => { Missing?.Invoke(); Busy?.Invoke(false); };
+    Brain.Trouble += w => { Keep("Claudi", Last()); Talk.Ended(""); Busy?.Invoke(false); Trouble?.Invoke(w); };
+    Brain.Retry += w => Trouble?.Invoke(w.Split(["אפשר לנסות"], StringSplitOptions.None)[0].Trim() + " מנסה שוב…");
+    Tools.Released += () => q.Post(() => Released?.Invoke());
+    Runs.Finished += note => q.Post(() => { if (!Brain.Busy) Begin(); used = true; Brain.Say(note); });
+  }
+  public void Start() => q.Post(Brain.Start);
+  public void Dispose() { Tools.Stop(); Runs.EndAll(); mcp.Dispose(); var done = new System.Threading.ManualResetEventSlim(); q.Post(() => { Brain.Dispose(); done.Set(); }); done.Wait(2000); }
+
+  void Begin() { text.Clear(); used = nudged = any = false; Busy?.Invoke(true); }
+  /// <summary>The user's own words. In the middle of work they join it.</summary>
+  public void Ask(string s) => q.Post(() => {
+    s = s.Trim(); if (s.Length == 0) return; Talk.Said(s, !Brain.Busy); Keep("User", s);
+    if (!Brain.Busy) Begin(); else { text.Clear(); nudged = false; }
+    Brain.Say(s);
+  });
+  public void Stop() { Tools.Stop(); q.Post(() => { stopping = Brain.Busy; Brain.Stop(); }); }
+  public void Renew() { Tools.Stop(); q.Post(() => { past.Clear(); Brain.Renew(); Busy?.Invoke(false); }); }
+  /// <summary>The same conversation on a new line: another model, another account.</summary>
+  public void Redial() { Tools.Stop(); q.Post(() => { Brain.Renew(); Busy?.Invoke(false); }); }
+
+  string Last() => text.ToString().Split('\n').Select(x => x.Trim()).LastOrDefault(x => x.Length > 0) ?? "";
+  void Show() { var s = text.ToString().Trim('\n', ' '); if (s.Length > 0) Text?.Invoke(s); }
+  void Keep(string who, string s) { if (s.Length == 0) return; past.Add(who + ": " + (s.Length > 500 ? s.Substring(0, 500) + "…" : s)); if (past.Count > 24) past.RemoveAt(0); }
+  string Past() => past.Count == 0 ? "" : "\n\n# The conversation so far\nThe line to you was opened again; this is what was said before it. It is a record, not a new request.\n" + string.Join("\n", past);
+
+  void End() {
+    var last = Last(); var hanging = Runs.Going.Count == 0 && (used && !any || any && Conversation.Promises(last));
+    if (hanging && !nudged && !stopping) { nudged = true; Log.Write("agent: ended without an answer, asked to go on"); Brain.Say(Nudge); return; }
+    if (used && !any && !stopping && Runs.Going.Count == 0) { text.Append("\n" + Silent); Show(); }
+    stopping = false; Keep("Claudi", text.ToString().Trim()); Talk.Ended(text.ToString()); Busy?.Invoke(false);
+  }
+
+}

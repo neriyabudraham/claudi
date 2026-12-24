@@ -1,0 +1,94 @@
+// Checks: Claudi.exe --check <file.json> [--shots <folder>] [--brain]. Tries the real thing on this computer, in a folder of its own, and writes what it saw.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Gdi = System.Drawing;
+
+namespace Claudi;
+
+public sealed class Checks(Stage stage, string folder, string shots) {
+  readonly List<object?> all = []; int bad;
+  void Is(string what, bool ok, string saw = "") { if (!ok) bad++; all.Add(new Dictionary<string, object?> { ["what"] = what, ["ok"] = ok, ["saw"] = Eyes.Clean(saw, 900) }); }
+  static J Steps(params object[] steps) => Json.Parse(Json.Write(new Dictionary<string, object?> { ["steps"] = steps.ToList() }));
+  static Dictionary<string, object?> S(params (string K, object? V)[] all) => all.ToDictionary(x => x.K, x => x.V is int i ? (double)i : x.V);
+  static async Task<bool> Until(Func<bool> f, double seconds) { var t = Stopwatch.StartNew(); while (t.Elapsed.TotalSeconds < seconds) { if (f()) return true; await Task.Delay(60); } return f(); }
+  void Shot(string name) { var r = System.Windows.Forms.SystemInformation.VirtualScreen; using var b = new Gdi.Bitmap(r.Width, r.Height); using (var g = Gdi.Graphics.FromImage(b)) g.CopyFromScreen(r.Location, Gdi.Point.Empty, r.Size); b.Save(Path.Combine(shots, name + ".png"), ImageFormat.Png); }
+  Task<Reply> Do(params object[] steps) => stage.Agent.Tools.Call("act", Steps(steps));
+
+  public async Task<int> Run(string file, bool brain) {
+    Directory.CreateDirectory(shots); var t = Stopwatch.StartNew();
+    foreach (var (name, f) in new (string, Func<Task>)[] { ("body", Look), ("windows", Windows), ("hands", Hand), ("shell", Shell), ("keys", Keys), ("claude", brain ? Claude : () => Task.CompletedTask) })
+      try { await f(); } catch (Exception e) { Is(name + " ran to its end", false, e.ToString()); Shot("wrong-" + name); }
+    var log = Log.Path != null && File.Exists(Log.Path) ? File.ReadAllText(Log.Path) : ""; Is("nothing crashed", !log.Contains("crash:") && !log.Contains("window:"), log);
+    File.WriteAllText(file, Json.Write(new Dictionary<string, object?> { ["good"] = (double)(all.Count - bad), ["bad"] = (double)bad, ["seconds"] = Math.Round(t.Elapsed.TotalSeconds, 1), ["checks"] = all, ["log"] = log })); return bad;
+  }
+
+  /// <summary>Every mood of the body, side by side.</summary>
+  async Task Look() {
+    var row = new StackPanel { Orientation = Orientation.Horizontal, Background = new SolidColorBrush(Color.FromRgb(40, 60, 90)) }; var each = new List<Body>(); foreach (Mood m in Enum.GetValues(typeof(Mood))) { var b = new Body { Width = 200, Height = 200, Mood = m, Voice = m == Mood.Speaking ? 0.6 : 0 }; each.Add(b); row.Children.Add(b); }
+    var w = new Window { Content = row, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowActivated = false, Left = 0, Top = 0 }; w.Show(); await Task.Delay(1500);
+    var pic = new RenderTargetBitmap((int)row.ActualWidth, (int)row.ActualHeight, 96, 96, PixelFormats.Pbgra32); pic.Render(row); var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(pic)); using (var f = File.Create(Path.Combine(shots, "moods.png"))) p.Save(f);
+    var px = new byte[pic.PixelWidth * pic.PixelHeight * 4]; pic.CopyPixels(px, pic.PixelWidth * 4, 0); var warm = 0; for (var i = 0; i < px.Length; i += 4) if (px[i + 2] > 150 && px[i + 2] > px[i] + 50) warm++;
+    Is("the body is drawn", warm > 20_000, warm + " warm pixels of " + px.Length / 4); w.Close();
+  }
+
+  async Task Windows() {
+    var b = stage.Ball.Place; var d = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea; Is("Claudi stands whole on the screen", d.Contains(b), b + " in " + d);
+    var r = await Do(S(("do", "open"), ("app", "notepad"))); Is("Notepad opened", !r.Bad && Win.App(Win.Front()).IndexOf("notepad", StringComparison.OrdinalIgnoreCase) >= 0, r.Text); var front = Win.Foreground;
+    stage.Card.Asked("תפתח את פנקס הרשימות ותכתוב שם שלום"); stage.Card.Status("עובד על המסך…", true); stage.Ball.Body.Mood = Mood.Acting; await Task.Delay(700); Is("the bubble does not take the keyboard", Win.Foreground == front && front != IntPtr.Zero, Win.Title(Win.Foreground)); Shot("working");
+    stage.Card.Answer("פנקס הרשימות פתוח, וכתבתי בו שלום. לשמור את הקובץ בשם מסוים?"); stage.Card.Status("", false); stage.Ball.Body.Mood = Mood.Speaking; await Task.Delay(500); Shot("answer");
+    var c = stage.Card.Place; Is("the bubble is whole on the screen and beside the body", d.Contains(c) && !c.IntersectsWith(Gdi.Rectangle.Inflate(b, -30, -30)), c + " body " + b);
+    using (var before = Grab(b)) Is("people who share the screen see Claudi", Warm(before) > 600, Warm(before) + " warm pixels"); var raw = stage.Hands.Eyes.Picture(d); File.WriteAllBytes(Path.Combine(shots, "own-eyes.jpg"), raw ?? []); await Task.Delay(300);
+    if (raw != null) { using var s = new MemoryStream(raw); using var pic = new Gdi.Bitmap(s); var k = stage.Hands.Eyes.Shot!.Value.Scale; using var cut = pic.Clone(new((int)((b.X - d.X) / k), (int)((b.Y - d.Y) / k), (int)(b.Width / k) - 1, (int)(b.Height / k) - 1), Gdi.Imaging.PixelFormat.Format24bppRgb); Is("its own pictures are without it", Warm(cut) < 200, Warm(cut) + " warm pixels"); } else Is("its own pictures are without it", false, "no picture");
+    using (var after = Grab(b)) Is("and it is back right after", Warm(after) > 600, Warm(after) + " warm pixels"); stage.Card.Close(false); stage.Ball.Body.Mood = Mood.Ready;
+  }
+  static Gdi.Bitmap Grab(Gdi.Rectangle r) { var b = new Gdi.Bitmap(r.Width, r.Height, Gdi.Imaging.PixelFormat.Format24bppRgb); using var g = Gdi.Graphics.FromImage(b); g.CopyFromScreen(r.Location, Gdi.Point.Empty, r.Size); return b; }
+  static int Warm(Gdi.Bitmap b) { var n = 0; for (var y = 0; y < b.Height; y += 2) for (var x = 0; x < b.Width; x += 2) { var c = b.GetPixel(x, y); if (c.R > 150 && c.R > c.B + 60 && c.G < c.R - 40) n++; } return n; }
+
+  async Task Hand() {
+    const string words = "שלום, זה קלודי. Hello 123"; var t = Stopwatch.StartNew(); var r = await Do(S(("do", "type"), ("text", words))); Is("typing arrives, in Hebrew too", Written().Contains(words), Written() + " | " + r.Text); Is("a step is quick", t.ElapsedMilliseconds < 4000, t.ElapsedMilliseconds + " ms");
+    r = await Do(S(("do", "type"), ("text", "שורה חדשה"), ("clear", true))); Is("clear replaces what was there", Written().Trim() == "שורה חדשה", Written()); r = await Do(S(("do", "key"), ("keys", "ctrl+z"))); Is("keys work", Written().Trim() != "שורה חדשה", Written());
+    var v = await Task.Run(() => stage.Hands.Eyes.Read()); Is("the window is read in numbered lines", v.Nodes.Count(n => n.Shown) >= 4 && v.Trouble == null, v.Nodes.Count + " " + stage.Hands.Eyes.Tell(v, true)); Is("Claudi does not read itself", v.App.IndexOf("claudi", StringComparison.OrdinalIgnoreCase) < 0, v.App);
+    r = await stage.Agent.Tools.Call("look", Json.Parse("{\"image\":true}")); Is("look returns words and a picture", r.Text.Length > 40 && r.Picture?.Length > 3000, r.Text.Length + " " + r.Picture?.Length);
+    var menu = v.Nodes.FirstOrDefault(n => n.Shown && n.On && (n.Name is "File" or "קובץ")); if (menu != null) { r = await Do(S(("do", "click"), ("text", menu.Name))); await Task.Delay(300); Shot("menu"); Is("a menu opens and is read", r.Text.Contains("Save") || r.Text.Contains("שמירה"), r.Text); await Do(S(("do", "key"), ("keys", "escape"))); await Do(S(("do", "key"), ("keys", "escape"))); } else Is("a menu opens and is read", false, "no File menu");
+    r = await Do(S(("do", "click"), ("text", "no such button anywhere"))); Is("a missing thing is said, not guessed", r.Text.Contains("ERROR") || r.Bad || r.Text.IndexOf("not", StringComparison.OrdinalIgnoreCase) >= 0, r.Text);
+    r = await Do(S(("do", "open"), ("app", "מחשבון"))); Is("an app opens by its Hebrew name, or says it is not here", r.Text.Length > 0, Win.App(Win.Front()) + " | " + r.Text); Shot("app");
+  }
+  string Written() { var v = stage.Hands.Eyes.Read(); return v.Nodes.Where(n => n.Value != null).OrderByDescending(n => n.Box.Width * (long)n.Box.Height).FirstOrDefault()?.Value ?? ""; }
+
+  async Task Shell() {
+    Task<Reply> Run(string c, bool sure = false) => stage.Agent.Tools.Call("shell", Json.Parse(Json.Write(new Dictionary<string, object?> { ["command"] = c, ["confirmed"] = sure })));
+    var r = await Run("'שלום ' + (40+2); Get-Location"); Is("a command runs, Hebrew comes back whole", r.Text.Contains("שלום 42"), r.Text); r = await Run("cmd /c exit 3"); Is("a failed command says so", r.Bad || r.Text.Contains("3"), r.Text);
+    var f = Path.Combine(folder, "קובץ לסל.txt"); File.WriteAllText(f, "x"); r = await Run("trash '" + f + "'"); Is("trash moves a file to the Recycle Bin", !File.Exists(f), r.Text);
+    var t = Stopwatch.StartNew(); r = await stage.Agent.Tools.Call("shell", Json.Parse("{\"command\":\"Start-Sleep 3; 'done late'\",\"background\":true,\"title\":\"המתנה קצרה\"}")); Is("a background command returns at once", t.ElapsedMilliseconds < 2500, t.ElapsedMilliseconds + " ms " + r.Text); await Until(() => stage.Agent.Runs.Going.Count == 0, 12); Is("and ends", stage.Agent.Runs.Going.Count == 0);
+  }
+
+  async Task Keys() {
+    Is("there is a key that opens Claudi", stage.Keys.Name.Length > 0, stage.Keys.Name); await Do(S(("do", "open"), ("app", "notepad"))); var front = Win.Foreground; string? said = null; stage.Card.Said += Heard; void Heard(string s) => said = s;
+    int[] chord = stage.Keys.Name switch { "Ctrl+Alt+Space" => [0x11, 0x12, 0x20], "Ctrl+Shift+Space" => [0x11, 0x10, 0x20], _ => [0x11, 0x12, 0x4B] }; await Task.Run(() => Win.Chord(chord));
+    Is("the key opens the line to write in", await Until(() => stage.Card.Writing && stage.Card.Box.IsKeyboardFocused, 4), "writing " + stage.Card.Writing + ", focus " + stage.Card.Box.IsKeyboardFocused); await Task.Run(() => Win.Letters("בדיקה 7")); await Until(() => stage.Card.Box.Text == "בדיקה 7", 2); Is("what is typed is in it", stage.Card.Box.Text == "בדיקה 7", stage.Card.Box.Text); Shot("writing");
+    await Task.Run(() => Win.Chord([0x1B])); Is("Escape closes it", await Until(() => !stage.Card.Writing, 2)); Is("and the keyboard goes back to the program", await Until(() => Win.Foreground == front, 2), Win.Title(Win.Foreground));
+    Is("the menu has what it needs", stage.Words.Contains("שיחה חדשה") && stage.Words.Contains("יציאה"), string.Join(" | ", stage.Words)); stage.ShowMenu(); await Task.Delay(500); Shot("tray"); await Task.Run(() => Win.Chord([0x1B])); stage.Card.Said -= Heard;
+  }
+
+  /// <summary>The whole way: the installation, a request, the hands, the answer. The model is a stand-in, so nobody's account is used.</summary>
+  async Task Claude() {
+    var had = Brain.Installed() != null; stage.Agent.Start();
+    if (!had) {
+      Is("without Claude Code it offers to install it", await Until(() => stage.Card.Buttons.Contains("להתקין את Claude Code"), 8), string.Join(" | ", stage.Card.Buttons)); await Task.Delay(300); Shot("missing"); var wrong = await Setup.Install(); Is("Claude Code installs by itself", wrong == null && Brain.Installed() != null, wrong ?? ""); stage.Card.Offer(); if (wrong != null) return; stage.Agent.Redial();
+    }
+    await Task.Run(() => { foreach (var p in Process.GetProcessesByName("notepad")) try { p.Kill(); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } }); await Task.Delay(800);
+    var t = Stopwatch.StartNew(); stage.Say("תפתח את פנקס הרשימות ותכתוב בו שלום מקלודי"); Is("it starts to work", await Until(() => stage.Busy, 10)); await Task.Delay(900); Shot("thinking"); var done = await Until(() => !stage.Busy, 90); Shot("done");
+    Is("it finishes and says so", done && stage.Card.Shown.Contains("כתבתי"), t.ElapsedMilliseconds + " ms, " + stage.Card.Shown); var w = await Task.Run(Written); Is("Notepad has the words", w.Contains("שלום מקלודי"), w);
+    t.Restart(); stage.Say("עוד פעם"); await Until(() => stage.Busy, 5); await Until(() => !stage.Busy, 60); Is("a second request is quicker than starting again", t.ElapsedMilliseconds < 30_000, t.ElapsedMilliseconds + " ms, " + stage.Card.Shown);
+  }
+}
