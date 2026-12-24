@@ -57,10 +57,12 @@ jobs:
         with:
           path: got
       - name: The parts
+        timeout-minutes: 4
         run: |
           got/tests/Tests.exe got/tests/words.json
           exit $LASTEXITCODE
       - name: The app itself, with a stand-in for the model
+        timeout-minutes: 4
         if: always()
         run: |
           New-Item -ItemType Directory -Force shots | Out-Null
@@ -77,6 +79,7 @@ jobs:
           "APP good $($r.good) bad $($r.bad) in $($r.seconds) s"
           if ($r.bad -or $late) { exit 1 }
       - name: The first start
+        timeout-minutes: 4
         if: always()
         run: |
           $p = Start-Process got/Claudi-windows-unsigned/Claudi.exe -PassThru; Start-Sleep 6

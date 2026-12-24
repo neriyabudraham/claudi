@@ -63,7 +63,7 @@ public sealed class Eyes {
     var type = e.Cached.ControlType; if (type == ControlType.TitleBar || type == ControlType.ScrollBar || type == ControlType.Thumb) return;
     var kids = e.CachedChildren; Node? n = null; var focusable = Get(e, AutomationElement.IsKeyboardFocusableProperty, false);
     if (!kinds.TryGetValue(type, out var kind) && focusable && type != ControlType.Window && type != ControlType.Pane && kids.Count < 40) kind = "item";
-    if (type == ControlType.Document && kids.Count > 0) kind = null;                                   // a page, not a place to write in
+    if (type == ControlType.Document && kids.Cast<AutomationElement>().Any(k => k.Cached.ControlType != ControlType.ScrollBar)) kind = null;                                   // a page, not a place to write in
     if (kind != null) {
       var r = e.Cached.BoundingRectangle; var name = Clean(e.Cached.Name, 160); var live = kind is not ("text" or "image" or "header" or "progress");
       n = new Node { Kind = kind, Name = name, Live = live, On = e.Cached.IsEnabled, El = e, Box = r.IsEmpty || double.IsInfinity(r.Width) ? Rectangle.Empty : new((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height) };
