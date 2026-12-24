@@ -218,3 +218,230 @@ enum Tools {
     }
   }
 }
+
+final class Server {
+  static let shared = Server()
+  private var l: NWListener?
+  private let q = DispatchQueue(label: "server", attributes: .concurrent)
+  private(set) var bridge: NWConnection?
+  private let lock = NSLock()
+  var onBridge: (() -> Void)?
+  private var spares: [Spare] = []
+  func spare() -> Spare? {
+    lock.withLock {
+      spares.removeAll { $0.gone }
+      return spares.isEmpty ? nil : spares.removeFirst()
+    }
+  }
+  func start() {
+    let p = NWParameters.tcp
+    p.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: Config.shared.port)!)
+    p.allowLocalEndpointReuse = true
+    (p.defaultProtocolStack.transportProtocol as? NWProtocolTCP.Options)?.noDelay = true
+    do { l = try NWListener(using: p) } catch {
+      log("server: \(error)")
+      return
+    }
+    l?.newConnectionHandler = { [weak self] c in
+      guard let self else { return }
+      c.start(queue: DispatchQueue(label: "conn", target: self.q))
+      self.read(c, Data())
+    }
+    l?.stateUpdateHandler = { s in log("server \(s)") }
+    l?.start(queue: q)
+  }
+  private func same(_ a: String, _ b: String) -> Bool {
+    let x = Array(a.utf8)
+    let y = Array(b.utf8)
+    return !b.isEmpty && x.count == y.count && zip(x, y).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0
+  }
+  private func read(_ c: NWConnection, _ had: Data) {
+    c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 18) { [weak self] d, _, end, err in
+      guard let self else { return }
+      var b = had
+      if let d { b.append(d) }
+      if err != nil || (end && d == nil) || b.count > 4_000_000 {
+        c.cancel()
+        return
+      }
+      if b.starts(with: Data("CLAUDI-BRIDGE ".utf8)) {
+        guard let n = b.firstIndex(of: 10) else {
+          self.read(c, b)
+          return
+        }
+        let hello = String(decoding: b[14..<n], as: UTF8.self).split(separator: " ").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard self.same(hello.first ?? "", Config.secret("bridge")) else {
+          c.cancel()
+          return
+        }
+        if hello.last == "spare" {
+          self.lock.withLock { self.spares.append(Spare(c)) }
+          return
+        }
+        self.lock.withLock {
+          self.bridge?.cancel()
+          self.bridge = c
+        }
+        log("bridge attached")
+        DispatchQueue.main.async { self.onBridge?() }
+        return
+      }
+      guard let h = b.range(of: Data("\r\n\r\n".utf8)) else {
+        self.read(c, b)
+        return
+      }
+      let head = String(decoding: b[..<h.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+      var f: [String: String] = [:]
+      for x in head.dropFirst() {
+        if let i = x.firstIndex(of: ":") { f[x[..<i].lowercased()] = x[x.index(after: i)...].trimmingCharacters(in: .whitespaces) }
+      }
+      let len = max(0, Int(f["content-length"] ?? "0") ?? 0)
+      if b.distance(from: h.upperBound, to: b.endIndex) < len {
+        self.read(c, b)
+        return
+      }
+      let body = Data(b[h.upperBound...].prefix(len))
+      let rest = Data(b[h.upperBound...].dropFirst(len))
+      func reply(_ code: String, _ o: String = "") {
+        let r = "HTTP/1.1 \(code)\r\nContent-Type: application/json\r\nContent-Length: \(o.utf8.count)\r\n\r\n\(o)"
+        c.send(content: Data(r.utf8), completion: .contentProcessed { _ in self.read(c, rest) })
+      }
+      let path = head[0].split(separator: " ").dropFirst().first.map(String.init) ?? ""
+      if path.hasPrefix("/api/") {
+        guard f["origin"] == nil, !Config.secret("remote").isEmpty, self.same(f["authorization"] ?? "", "Bearer " + Config.secret("remote")) else {
+          reply("401 Unauthorized", json(["error": "token"]))
+          return
+        }
+        let a = (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]
+        let post = head[0].hasPrefix("POST ")
+        if Fall.still > 6 {
+          reply("503 Service Unavailable", json(["error": "stuck"]))
+          return
+        }  // an honest answer at once, not a silence that looks like a Mac that is off
+        Task {
+          let (code, o) = await Remote.answer(path, post, a)
+          reply(code, json(o))
+        }
+        return
+      }
+      guard f["origin"] == nil, self.same(f["authorization"] ?? "", "Bearer " + Config.secret("bridge")) else {
+        reply("401 Unauthorized")
+        return
+      }  // no browsers, no strangers
+      guard head[0].hasPrefix("POST /mcp") else {
+        reply("405 Method Not Allowed")
+        return
+      }
+      guard let j = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else {
+        reply("400 Bad Request")
+        return
+      }
+      guard let id = j["id"] else {
+        reply("202 Accepted")
+        return
+      }
+      let lane = head[0].range(of: "lane=").map { String(head[0][$0.upperBound...].prefix { $0.isLetter || $0.isNumber }) } ?? "main"
+      Task {
+        let pr = j["params"] as? [String: Any] ?? [:]
+        var res: [String: Any] = [:]
+        switch j["method"] as? String {
+        case "initialize":
+          res = [
+            "protocolVersion": pr["protocolVersion"] ?? "2025-06-18", "capabilities": ["tools": [String: Any]()],
+            "serverInfo": ["name": "claudi-mac", "version": "1.0"],
+          ]
+        case "tools/list": res = ["tools": Tools.list(lane)]
+        case "tools/call":
+          let t = await Tools.call(
+            pr["name"] as? String ?? "", pr["arguments"] as? [String: Any] ?? [:],
+            id: (pr["_meta"] as? [String: Any])?["claudecode/toolUseId"] as? String, lane: lane)
+          var k: [[String: Any]] = [["type": "text", "text": t.text]]
+          if let i = t.jpeg { k.append(["type": "image", "data": i.base64EncodedString(), "mimeType": "image/jpeg"]) }
+          res = ["content": k, "isError": t.isError]
+        case "ping": break
+        default:
+          reply("200 OK", json(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "unknown method"]]))
+          return
+        }
+        reply("200 OK", json(["jsonrpc": "2.0", "id": id, "result": res]))
+      }
+    }
+  }
+}
+
+final class Spare {  // one more conversation the server keeps ready, for a helper
+  let c: NWConnection
+  private let l = NSLock()
+  private var dead = false, f: ((Data?, Bool) -> Void)?
+  init(_ c: NWConnection) {
+    self.c = c
+    c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 18) { [weak self] d, _, end, err in
+      guard let self else { return }
+      let over = end || err != nil
+      let g = self.l.withLock { () -> ((Data?, Bool) -> Void)? in
+        if over, self.f == nil { self.dead = true }
+        return self.f
+      }
+      if let g { g(d, over) } else if over { self.c.cancel() }
+    }
+  }
+  var gone: Bool { l.withLock { dead } || c.state != .ready }
+  func take(_ g: @escaping (Data?, Bool) -> Void) { l.withLock { f = g } }
+}
+
+final class BridgePipe: LinePipe {  // the Claude process lives on the server; the server dialled us
+  var onLine: ((String) -> Void)?, onClose: ((String) -> Void)?
+  private var c: NWConnection?, held: Spare?
+  private let buf = LineBuffer(), seat: Seat
+  private var dead = false
+  init(_ seat: Seat = .main) { self.seat = seat }
+  func open() {
+    if seat.helper {
+      take(20)
+      return
+    }
+    guard let b = Server.shared.bridge, b.state == .ready else {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.fail("ממתין לשרת") }
+      return
+    }
+    c = b
+    start()
+    pump(b)
+  }
+  private func start() {
+    send(json(["claudi": "start", "lane": seat.lane, "lanes": Crew.most, "model": seat.model, "effort": seat.effort, "system": seat.system]))
+  }
+  private func take(_ left: Double) {
+    if dead { return }
+    guard let s = Server.shared.spare() else {
+      if left <= 0 { fail("השרת לא פתח שיחה נוספת") } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.take(left - 0.3) } }
+      return
+    }
+    held = s
+    c = s.c
+    s.take { [weak self] d, end in
+      guard let self else { return }
+      if let d { self.buf.add(d) { self.onLine?($0) } }
+      if end { self.fail("השרת התנתק") } else { self.pump(s.c) }
+    }
+    start()
+  }
+  private func pump(_ b: NWConnection) {
+    b.receive(minimumIncompleteLength: 1, maximumLength: 1 << 18) { [weak self] d, _, end, err in
+      guard let self else { return }
+      if let d { self.buf.add(d) { self.onLine?($0) } }
+      if end || err != nil { self.fail("השרת התנתק") } else { self.pump(b) }
+    }
+  }
+  private func fail(_ w: String) {
+    if dead { return }
+    dead = true
+    c?.cancel()
+    onClose?(w)
+  }
+  func send(_ s: String) { c?.send(content: Data((s + "\n").utf8), completion: .contentProcessed { _ in }) }
+  func close() {
+    dead = true
+    c?.cancel()
+  }  // the server dials again and a fresh Claude starts
+}
