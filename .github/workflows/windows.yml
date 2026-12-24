@@ -56,6 +56,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: got
+      - name: How long a command takes to start
+        if: matrix.on == 'windows-11-arm'
+        continue-on-error: true
+        timeout-minutes: 4
+        run: got/tests/Tests.exe --shell
       - name: The parts
         timeout-minutes: 4
         run: |
