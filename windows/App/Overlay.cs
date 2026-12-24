@@ -50,8 +50,9 @@ public sealed class Ball : Glass {
 
 /// <summary>What was asked, what is happening, the answer, and a line to write in.</summary>
 public sealed class Card : Glass {
-  public event Action<string>? Said; public event Action? Halt; public readonly TextBox Box; readonly TextBlock asked, status, hint; readonly TextBox answer; readonly StackPanel choices; readonly Grid row; readonly Button stop, send; readonly Ball ball; readonly DispatcherTimer away; readonly Border shell; readonly Grid line;
-  IntPtr before; bool busy;
+  public event Action<string>? Said; public event Action? Halt, Gone, Typing; public readonly TextBox Box; readonly TextBlock asked, status, hint; readonly TextBox answer; readonly StackPanel choices; readonly Grid row; readonly Button stop, send; readonly Ball ball; readonly DispatcherTimer away; readonly Border shell; readonly Grid line;
+  IntPtr before; bool busy, live; /// <summary>Somebody is being listened to: the card stays.</summary>
+  public bool Hold;
   public Card(Ball ball, FontFamily font) : base("קלודי, שיחה") {
     this.ball = ball; Width = 404; SizeToContent = SizeToContent.Height; FlowDirection = FlowDirection.RightToLeft; FontFamily = font; Foreground = Look.Ink; FontSize = 15.5; Resources = Look.Styles(); UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
     asked = new() { Foreground = Look.Dim, FontSize = 14, TextWrapping = TextWrapping.Wrap, MaxHeight = 60, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(0, 0, 0, 8), Visibility = Visibility.Collapsed };
@@ -60,14 +61,14 @@ public sealed class Card : Glass {
     stop = Look.Button("עצירה", false, () => Halt?.Invoke()); line = new() { Margin = new(0, 8, 0, 0), Visibility = Visibility.Collapsed }; line.ColumnDefinitions.Add(new()); line.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); Grid.SetColumn(stop, 1); line.Children.Add(status); line.Children.Add(stop);
     choices = new() { Margin = new(0, 10, 0, 0), Visibility = Visibility.Collapsed };
     Box = new() { AcceptsReturn = true, MaxHeight = 120, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new(14, 11, 10, 11), VerticalContentAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(Box, "מה לעשות?");
-    hint = new() { Text = "מה לעשות?", Foreground = Look.Dim, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new(17, 0, 0, 0) }; Box.TextChanged += (_, _) => hint.Visibility = Box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+    hint = new() { Text = "מה לעשות?", Foreground = Look.Dim, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new(17, 0, 0, 0) }; Box.TextChanged += (_, _) => { hint.Visibility = Box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; if (Box.Text.Length > 0) Typing?.Invoke(); };
     send = Look.Button("שליחה", true, Send); row = new() { Margin = new(0, 12, 0, 0), Visibility = Visibility.Collapsed }; row.ColumnDefinitions.Add(new()); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
     var pill = new Border { Background = Look.Weak, CornerRadius = new(12), MinHeight = 44, Margin = new(0, 0, 0, 0), BorderThickness = new(1), BorderBrush = Look.Line, Child = new Grid { Children = { hint, Box } } }; send.Margin = new(8, 0, 0, 0); Grid.SetColumn(send, 1); row.Children.Add(pill); row.Children.Add(send);
     var all = new StackPanel(); foreach (var x in new UIElement[] { asked, answer, line, choices, row }) all.Children.Add(x);
     shell = new() { Background = Look.Night, BorderBrush = Look.Line, BorderThickness = new(1), CornerRadius = new(18), Padding = new(18, 16, 18, 16), Margin = new(12), Child = all, Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 3, Opacity = 0.45, Direction = 270 } }; Content = shell;
     Box.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && (System.Windows.Input.Keyboard.Modifiers & ModifierKeys.Shift) == 0) { e.Handled = true; Send(); } };
     PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(true); } }; Deactivated += (_, _) => { if (row.Visibility == Visibility.Visible) { Ready(false); Later(); } };
-    away = new(); away.Tick += (_, _) => { if (IsMouseOver || row.Visibility == Visibility.Visible || busy) return; away.Stop(); Close(false); };
+    away = new(); away.Tick += (_, _) => { if (IsMouseOver || row.Visibility == Visibility.Visible || busy || Hold) return; away.Stop(); Close(false); };
     SizeChanged += (_, _) => Stand(); ball.Moved += Stand; Loaded += (_, _) => Stand();
   }
   void Send() { var s = Box.Text.Trim(); if (s.Length == 0) return; Box.Clear(); Ready(false); Back(); Said?.Invoke(s); }
@@ -78,10 +79,16 @@ public sealed class Card : Glass {
   /// <summary>Opens the line to write in, with the keyboard in it.</summary>
   public void Write() { var f = Win.Foreground; if (f != IntPtr.Zero && !Win.Ours(f)) before = f; Up(); Ready(true); Win.Raise(Handle); Activate(); Box.Focus(); System.Windows.Input.Keyboard.Focus(Box); }
   public bool Writing => IsVisible && row.Visibility == Visibility.Visible;
-  public void Close(bool back) { away.Stop(); var w = Writing; Ready(false); Hide(); if (back && w) Back(); }
-  public void Asked(string s) { asked.Text = s; asked.Visibility = s.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Answer(""); Offer(); Up(); }
+  public void Close(bool back) { away.Stop(); var w = Writing; Ready(false); Hide(); if (back && w) Back(); Gone?.Invoke(); }
+  /// <summary>The line to write in is not needed now; the card stays.</summary>
+  public void Written() { if (!Writing) return; Box.Clear(); Ready(false); Back(); }
+  /// <summary>Goes away by itself: at once when there is nothing in it to read.</summary>
+  public void Leave() { if (busy || Writing || choices.Children.Count > 0) return; if (answer.Text.Length == 0) Close(false); else Later(); }
+  public void Asked(string s) { live = false; asked.Text = s; asked.Visibility = s.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Answer(""); Offer(); Up(); }
+  /// <summary>What is being said right now. With `fresh` the answer before it leaves with the first word.</summary>
+  public void Live(string s, bool fresh) { if (fresh && !live) { Asked(s); live = true; return; } asked.Text = s; asked.Visibility = Visibility.Visible; Up(); }
   public void Answer(string s) { answer.Text = s; answer.Visibility = s.Length > 0 ? Visibility.Visible : Visibility.Collapsed; if (s.Length > 0) { answer.ScrollToEnd(); Up(); } }
-  public string Shown => answer.Text;
+  public string Shown => answer.Text; public string Heard => asked.Text; public string Doing => status.Text;
   public IReadOnlyList<string> Buttons => choices.Children.OfType<Button>().Select(b => b.Content as string ?? "").ToList();
   public void Status(string s, bool working) { busy = working; status.Text = s; stop.Visibility = working ? Visibility.Visible : Visibility.Collapsed; line.Visibility = s.Length > 0 ? Visibility.Visible : Visibility.Collapsed; if (working) Up(); else if (IsVisible) Later(); }
   /// <summary>Buttons under the words; none clears them.</summary>

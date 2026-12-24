@@ -24,7 +24,7 @@
   <ItemGroup>
     <Compile Include="Core/*.cs;App/*.cs" />
     <EmbeddedResource Include="Resources/*.*" LogicalName="%(Filename)%(Extension)" />
-    <Reference Include="PresentationFramework;PresentationCore;WindowsBase;System.Xaml;System.Windows.Forms;System.Drawing;UIAutomationClient;UIAutomationTypes;Microsoft.CSharp" />
+    <Reference Include="PresentationFramework;PresentationCore;WindowsBase;System.Xaml;System.Windows.Forms;System.Drawing;UIAutomationClient;UIAutomationTypes;Microsoft.CSharp;System.Net.Http;System.IO.Compression" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>
 </Project>
