@@ -202,13 +202,13 @@ struct UpdateView: View {
           } else if u.able {
             Button("עדכון והפעלה מחדש") { u.install() }.buttonStyle(.borderedProminent).tint(Color.coral)
           } else {
-            Link("להורדה מהאתר", destination: Update.page)
+            SwiftUI.Link("להורדה מהאתר", destination: Update.page)
           }
         }
         if !n.what.isEmpty { Text(verbatim: n.what).fixedSize(horizontal: false, vertical: true) }
         if let w = u.word {
           Hint(w)
-          if !u.busy { Link("להורדה מהאתר", destination: Update.page).font(.callout) }
+          if !u.busy { SwiftUI.Link("להורדה מהאתר", destination: Update.page).font(.callout) }
         } else if !u.able {
           Hint("העותק הזה נבנה מהקוד, ולכן הוא לא מתעדכן לבד.")
         }

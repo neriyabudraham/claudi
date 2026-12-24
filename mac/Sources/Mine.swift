@@ -184,7 +184,7 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
 }
 
 // MARK: Pieces of the window
-enum Page { case home, rules, notes, turns, machines }
+enum Page { case home, rules, notes, turns, machines, tools }
 extension Color { static let coral = Color(red: 0.70, green: 0.29, blue: 0.18) }
 
 extension View {
@@ -275,7 +275,7 @@ struct AccountCard: View {
     if let t = a.trouble ?? s.trouble { Text(verbatim: t).foregroundStyle(Color.coral).fixedSize(horizontal: false, vertical: true) }
     HStack(spacing: 14) {
       Hint("לא נשמרים שם הקלטות, צילומי מסך או מפתחות.")
-      Link("מה נשמר ואיך", destination: Account.page("/privacy")).font(.callout)
+      SwiftUI.Link("מה נשמר ואיך", destination: Account.page("/privacy")).font(.callout)
     }
   }
   private var state: String { s.trouble ?? (s.busy || s.waiting > 0 ? "שומר…" : "הכול מסונכרן") }
@@ -291,7 +291,7 @@ struct AccountCard: View {
     Way(title: "מכשירים", note: count(s.machines.count, "רק המחשב הזה", "מחוברים")) { page = .machines }
     HStack(spacing: 14) {
       Button("ניתוק המחשב הזה") { asking = true }
-      Link("הורדת הכול או מחיקת החשבון", destination: Account.page("/")).font(.callout)
+      SwiftUI.Link("הורדת הכול או מחיקת החשבון", destination: Account.page("/")).font(.callout)
     }
     if asking {
       Sure(
@@ -327,6 +327,7 @@ struct PageView: View {
     case .notes: "זיכרון"
     case .turns: "היסטוריה"
     case .machines: "מכשירים"
+    case .tools: "כלים"
     case .home: ""
     }
   }
@@ -346,6 +347,7 @@ struct PageView: View {
       case .notes: LinesPage(what: .notes)
       case .turns: TurnsPage()
       case .machines: MachinesPage()
+      case .tools: ToolsPage()
       case .home: EmptyView()
       }
     }.frame(maxWidth: .infinity, alignment: .leading)

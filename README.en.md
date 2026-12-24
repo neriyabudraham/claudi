@@ -15,6 +15,8 @@ Behind it is Claude, through Claude Code with your own subscription or with your
 - Opens apps and sites, switches tabs, searches, fills forms, scrolls. Simple things happen at once, without waiting for an answer.
 - Works inside the page itself in Chrome, including what is far down or behind a closed menu, without moving the mouse.
 - Sends a helper to work on one task in the background while you go on with another.
+- Works directly with the services you connected to it, without opening a window. You connect them on the tools page of the settings: by signing in, by the address of an MCP server, or by an API with a key.
+- Reads your calendar and adds to it, manages reminders and finds a contact, if you switched that on.
 - Runs commands and reads files when you ask.
 - Shows a live transcript next to the pointer and answers in writing. A voice can be switched on.
 - Remembers what you asked it to remember.

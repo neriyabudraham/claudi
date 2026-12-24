@@ -233,7 +233,7 @@ struct CliView: View {
         HStack(spacing: 14) {
           Button("ניסיון נוסף") { cli.look(again: true) }
           if Cli.path != nil { Button("עדכון קלוד קוד") { cli.renew() } }
-          Link("ההוראות של Anthropic", destination: Self.help).font(.callout)
+          SwiftUI.Link("ההוראות של Anthropic", destination: Self.help).font(.callout)
         }
       }
     }.onAppear { cli.look() }
@@ -249,7 +249,7 @@ struct CliView: View {
       horizontal: false, vertical: true)
     HStack(spacing: 14) {
       Button("התקנת קלוד קוד") { cli.install() }.buttonStyle(.borderedProminent).tint(Color.coral)
-      Link("ההוראות של Anthropic", destination: Self.help).font(.callout)
+      SwiftUI.Link("ההוראות של Anthropic", destination: Self.help).font(.callout)
     }
     Hint("ההתקנה יורדת מ-claude.ai, האתר של Anthropic. אין מנוי? אפשר להתחבר עם מפתח API.")
   }
@@ -272,7 +272,7 @@ struct CliView: View {
       Button("ביטול") { cli.giveUp() }
     }
     if let p = cli.page {
-      Link("הדף לא נפתח? פתיחה מכאן", destination: p).font(.callout)
+      SwiftUI.Link("הדף לא נפתח? פתיחה מכאן", destination: p).font(.callout)
       HStack {
         TextField("אם הדף נתן קוד, מדביקים אותו כאן", text: $code).textFieldStyle(.roundedBorder).fromRight().onSubmit {
           cli.code(code)

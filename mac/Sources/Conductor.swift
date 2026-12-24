@@ -114,6 +114,7 @@ final class Conductor: ObservableObject {
     brain = b
     trouble = "מתחבר…"
     knows = Prompt.kept()
+    linked = Links.shared.card()
     b.open()
   }
 
@@ -252,6 +253,7 @@ final class Conductor: ObservableObject {
   // Instant commands (Quick.swift). What was done goes along with the next sentence, so Claude is never surprised by the screen.
   private static let half: Set<String> = ["תפסיק", "די", "מספיק"]
   private var seen: (String, Bool, Quick?) = ("", false, nil), aside: [String] = []
+  private var linked = ""  // and the connected tools
   var knows = ""  // the instructions and the memory as Claude last saw them
   private func known(_ s: String) -> Quick? {
     if seen.0 != s || seen.1 != Config.shared.quiet { seen = (s, Config.shared.quiet, Quick.match(s)) }
@@ -337,6 +339,9 @@ final class Conductor: ObservableObject {
     let kept = Prompt.kept()
     let new = kept == knows ? "" : "[what the user asked to keep has changed. From now on this is all of it:\n\(kept.isEmpty ? "nothing" : kept)]\n"
     knows = kept
+    let card = Links.shared.card()
+    let tools = card == linked ? "" : "[the connected tools have changed. Now they are:\n\(card.isEmpty ? "none" : card)]\n"
+    linked = card
     let steering = busy
     let cut = overlap
     let did = aside.isEmpty ? "" : "[done for the user since your last message, without you: \(aside.joined(separator: "; "))]\n"
@@ -353,7 +358,7 @@ final class Conductor: ObservableObject {
       let c = Hands.shared.context()
       DispatchQueue.main.async {
         self.brain?.say(
-          "\(new)\(did)\(steering ? "[said while you are working]\n" : "")\(cut ? "[the user talked over your last answer and did not hear all of it; if it still matters, fold it into this answer]\n" : "")\(s)\n\n[\(c). \(crew.isEmpty ? "" : crew + ". ")\(how)]"
+          "\(new)\(tools)\(did)\(steering ? "[said while you are working]\n" : "")\(cut ? "[the user talked over your last answer and did not hear all of it; if it still matters, fold it into this answer]\n" : "")\(s)\n\n[\(c). \(crew.isEmpty ? "" : crew + ". ")\(how)]"
         )
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Hands.shared.told() }
       }
@@ -633,6 +638,7 @@ final class Conductor: ObservableObject {
     Hands.shared.stop()
     brain?.interrupt()
     Crew.shared.stop(nil)
+    Calls.shared.end(lane: "main")
     news = []
     mouth.hush()
     text = ""

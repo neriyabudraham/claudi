@@ -85,7 +85,7 @@ struct SettingsView: View {
       }
     }
     .environment(\.layoutDirection, .rightToLeft).environment(\.locale, Locale(identifier: "he")).frame(minWidth: 520, minHeight: 560)
-    .onReceive(tick) { _ in look() }
+    .onReceive(tick) { _ in look() }.onReceive(Toolbox.now.go) { page = $0 }
   }
   private func look() {
     if !hands, Perms.hands { App.shared?.trusted() }
@@ -165,6 +165,7 @@ struct SettingsView: View {
       files
       claude
       AccountCard(page: $page)
+      ToolsCard(page: $page)
       KnownCard(page: $page)
       voice
       looks
@@ -243,7 +244,7 @@ struct SettingsView: View {
         SecureField(Config.secret("anthropic").isEmpty ? "מפתח API" : "המפתח שמור. אפשר להחליף", text: $anthropic).fromRight()
         HStack(spacing: 14) {
           Hint("המפתח נשמר בצרור המפתחות של המק הזה.")
-          Link("יצירת מפתח", destination: URL(string: "https://platform.claude.com/settings/keys")!).font(.callout)
+          SwiftUI.Link("יצירת מפתח", destination: URL(string: "https://platform.claude.com/settings/keys")!).font(.callout)
         }
       }
       if c.brain == .ssh || c.brain == .api {
@@ -364,10 +365,10 @@ struct SettingsView: View {
           ? "כדי לכתוב: לחיצה על קלודי, או ⌃⌥רווח. כדי לעצור: Esc."
           : "כדי לעצור: Esc, או להגיד ״עצור״. ⌃⌥רווח מתחיל שיחה בלי לקרוא בשם. אפשר גם לכתוב, מהתפריט של קלודי.")
       HStack(spacing: 14) {
-        Link("נבנה בבוטומט", destination: URL(string: "https://botomat.co.il/?utm_source=claudi&utm_medium=mac")!)
-        Link("קוד פתוח בגיטהאב", destination: URL(string: "https://github.com/neriyabudraham/claudi")!)
-        Link("פרטיות", destination: URL(string: "https://claudi.botomat.co.il/privacy")!)
-        Link("נגישות", destination: URL(string: "https://claudi.botomat.co.il/accessibility")!)
+        SwiftUI.Link("נבנה בבוטומט", destination: URL(string: "https://botomat.co.il/?utm_source=claudi&utm_medium=mac")!)
+        SwiftUI.Link("קוד פתוח בגיטהאב", destination: URL(string: "https://github.com/neriyabudraham/claudi")!)
+        SwiftUI.Link("פרטיות", destination: URL(string: "https://claudi.botomat.co.il/privacy")!)
+        SwiftUI.Link("נגישות", destination: URL(string: "https://claudi.botomat.co.il/accessibility")!)
       }.font(.callout)
       Hint("פרויקט עצמאי, לא קשור ל-Anthropic ולא מאושר על ידה.")
     }

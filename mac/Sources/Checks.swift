@@ -465,6 +465,7 @@ enum Checks {
     keys(ok)
     mine(ok)
     voice(ok)
+    linked(ok)
     print("\(n - bad)/\(n) checks passed")
     return bad == 0
   }

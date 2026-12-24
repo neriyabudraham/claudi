@@ -54,6 +54,14 @@ extension Checks {
       Gate.send, ["תסיים לקרוא את המיילים עד הסוף"], lately: ["תסיים לקרוא את המיילים עד הסוף"], .silent, "to the end, about reading, sends nothing")
     all(Gate.pay, ["תמשיך עד הסוף"], lately: ["תשלם את החשבון", "תמשיך עד הסוף"], .silent, "money is never carried over")
     all(Gate.wide, ["כן"], q: "למחוק הכל?", .silent, "a wide change waits for its own yes")
+    // a change in a connected service
+    for s in ["תוסיף פגישה עם מיכל מחר בשלוש", "תרשום לי תזכורת לקנות חלב", "תזיז את הפגישה לחמש", "תעדכן את הסטטוס של המשימה"] {
+      one(.change, s, .asks)
+    }
+    for s in ["מה יש לי מחר ביומן?", "כמה משימות פתוחות יש לי", "מי זה יוסי"] { one(.change, s, .silent) }
+    all(Gate.change, ["לחמש"], lately: ["תזיז את הפגישה עם מיכל", "לחמש"], .asks, "a detail of what was asked a sentence ago")
+    all(Gate.change, ["מה השעה"], lately: ["מה יש לי מחר", "מה השעה"], .silent, "nothing was asked to change")
+    all(Gate.send, ["לחמש"], lately: ["תזיז את הפגישה עם מיכל", "לחמש"], .silent, "moving a meeting is no word about sending")
 
     for s in [
       "rm -rf ~/proj/node_modules", "rm -rf dist && npm run build", "rm /tmp/a.txt", "ssh host 'ls -la'", "scp a.txt host:", "mv a b",

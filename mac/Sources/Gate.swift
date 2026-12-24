@@ -28,7 +28,12 @@ struct Gate: Equatable {
   static let restart = Gate(
     word: "restart or shut down", asked: "תפעיל מחדש|להפעיל מחדש|הפעלה מחדש|תאתחל|לאתחל|ריסטרט|תכבה|לכבות|כבה את|restart|reboot|shut ?down|turn off")
   static let wide = Gate(word: "wide or system change", asked: "(?!)")  // always waits for a spoken yes
-  static let kinds = [send, delete, pay, wide, live, system, restart]
+  static let change = Gate(
+    word: "change",
+    asked:
+      "תוסיף|להוסיף|תוסיפי|הוסף|תיצור|ליצור|צור|תפתח|לפתוח|פתח|תעדכן|לעדכן|עדכן|תשנה|לשנות|שנה את|תתקן|לתקן|תקן|תרשום|לרשום|רשום|תקבע|לקבוע|קבע|תזיז|להזיז|תדחה|לדחות|תקדים|להקדים|תסמן|לסמן|סמן|תגדיר|להגדיר|תכניס|להכניס|תעביר|להעביר|תסגור|לסגור|סגור|תפעיל|להפעיל|תריץ|להריץ|תתחיל|להתחיל|תעצור|לעצור|תשמור|לשמור|שמור|תכתוב|לכתוב|כתוב|תזכיר|להזכיר|תעשה|לעשות|תבצע|לבצע|תסדר|לסדר|תשלים|להשלים|תשייך|לשייך|תחבר|לחבר|תנתק|לנתק|תכין|להכין|\\b(add|create|update|edit|set|change|fix|schedule|move|mark|open|close|start|stop|run|save|write|book|remind|assign|make|do it)\\b"
+  )  // in a connected service: something that can be put back
+  static let kinds = [send, delete, pay, wide, live, system, restart, change]
 
   static func has(_ s: String, _ p: String) -> Bool { s.range(of: p, options: [.regularExpression, .caseInsensitive]) != nil }
 
@@ -133,7 +138,7 @@ struct Gate: Equatable {
   /// One sentence of theirs, about one kind of action.
   static func stand(_ g: Gate, _ said: String) -> Stand {
     let s = said.replacingOccurrences(of: told, with: " ", options: .regularExpression)
-    let go = has(s, ahead) && ([live, system, restart].contains(g) || g != wide && has(s, g.asked))
+    let go = has(s, ahead) && ([live, system, restart, change].contains(g) || g != wide && has(s, g.asked))
     if has(s, #"(^|[\s,.])ו?(אל|בלי|don't|do not|without|never)\s+(\S+\s+)?\S*("# + g.asked + #")|(^|[\s,.])ו?לא\s+ל\S*("# + g.asked + ")") {
       return go && !has(s, #"(^|\s)ו?(אל\s+ת|בלי\s+ל|לא\s+ל)\S*("# + g.asked + ")") ? .asks : .waits
     }
@@ -157,6 +162,7 @@ struct Gate: Equatable {
     let now = stand(g, turn)
     if now != .silent { return now }
     if g != pay, turn.contains(where: { has($0, ahead) }), stand(g, lately) == .asks { return .asks }  // "עד הסוף", about what they asked for a moment ago
+    if g == change, stand(g, Array(lately.suffix(3))) == .asks { return .asks }  // the detail they add belongs to what they asked for a sentence ago
     if let question, let last = turn.last, yes(last), has(question, g.asked) { return .asks }
     let q = plain(quote)
     guard q.count >= 4, let i = lately.lastIndex(where: { (" " + plain($0) + " ").contains(" " + q + " ") }), stand(g, lately[i]) != .waits,

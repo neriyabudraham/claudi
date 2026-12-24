@@ -4,7 +4,7 @@ import Network
 
 enum Tools {
   // Which tools a conversation sees. The hint lets Claude Code run the calls of one answer at the same time; what must not overlap waits its turn in Act.floor.
-  static let hands: Set<String> = ["page", "shell", "find_page", "remember"]  // a helper's: nothing that needs the mouse or the voice
+  static let hands: Set<String> = ["page", "shell", "find_page", "remember", "use", "tools"]  // a helper's: nothing that needs the mouse or the voice
   static func list(_ lane: String = "main") -> [[String: Any]] {
     all.filter {
       let n = $0["name"] as? String ?? ""
@@ -133,6 +133,25 @@ enum Tools {
       ] as [String: Any],
     ],
     [
+      "name": "use",
+      "description":
+        "Do one thing in one of the user's connected services, directly and without the screen. tool = \"<service>.<tool>\" as listed under Connected tools, args = its arguments. A long answer comes in parts: the same call with from=<the number it names> gives the next one.",
+      "inputSchema": [
+        "type": "object",
+        "properties": [
+          "tool": ["type": "string"], "args": ["type": "object", "additionalProperties": true] as [String: Any], "from": ["type": "integer"],
+          "confirmed": ["type": "boolean"], "asked": ["type": "string", "description": Tools.askedFor] as [String: Any],
+        ] as [String: Any], "required": ["tool"],
+      ] as [String: Any],
+    ],
+    [
+      "name": "tools",
+      "description":
+        "Look up the tools of the connected services: find = a few English words, or the full name of one for its whole description. settings=true opens the place where the user connects a service.",
+      "inputSchema": ["type": "object", "properties": ["find": ["type": "string"], "settings": ["type": "boolean"]] as [String: Any]]
+        as [String: Any],
+    ],
+    [
       "name": "release", "description": "Let the user go: stop listening until called by name again.",
       "inputSchema": ["type": "object", "properties": [String: Any]()] as [String: Any],
     ],
@@ -148,7 +167,9 @@ enum Tools {
   }
   static func call(_ name: String, _ a: [String: Any], id: String? = nil, lane: String = "main") async -> ToolOut {
     let t0 = Date()
-    let kinds = ((a["steps"] as? [[String: Any]]) ?? []).map { ($0["do"] as? String) ?? "?" }.joined(separator: ",")
+    let kinds =
+      ((a["steps"] as? [[String: Any]]) ?? []).map { ($0["do"] as? String) ?? "?" }.joined(separator: ",")
+      + (name == "use" ? ((a["tool"] as? String) ?? "").prefix(60).filter { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) } : "")
     let who = lane == "main" ? name : lane + " " + name
     log("tool \(who) \(kinds) …")
     mark(1, lane)
@@ -202,6 +223,8 @@ enum Tools {
       let r = Know.remember(a, lane: lane, spoke: spoke)
       if lane == "main" { await MainActor.run { Conductor.shared.knows = Prompt.kept() } }
       return ToolOut(text: r)  // this change it knows of
+    case "use": return await Use.call(a, lane: lane)
+    case "tools": return await Use.tools(lane == "main" ? a : a.filter { $0.key == "find" })
     case "find_page": return ToolOut(text: Know.find((a["words"] as? String) ?? ""))
     case "voice":
       return await MainActor.run {
@@ -220,13 +243,50 @@ enum Tools {
 }
 
 final class Server {
+  /// The page a sign-in ends on, in their browser.
+  static func back(_ fine: Bool) -> String {
+    let t = fine ? "החיבור הגיע לקלודי" : "הקישור הזה כבר לא בתוקף"
+    let s =
+      fine
+      ? "אפשר לסגור את הלשונית ולחזור להגדרות של קלודי. שם כתוב אם הכול הצליח." : "אפשר לסגור את הלשונית, ולהתחיל את החיבור שוב מההגדרות של קלודי."
+    return
+      "<!doctype html><html lang=\"he\" dir=\"rtl\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>\(t)</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fff6f0;color:#291a17;font:18px/1.6 -apple-system,sans-serif}main{max-width:26em;padding:2em;text-align:center}h1{font-size:1.5em;margin:0 0 .4em}p{margin:0}</style><main><h1>\(t)</h1><p>\(s)</p></main></html>"
+  }
   static let shared = Server()
   private var l: NWListener?
   private let q = DispatchQueue(label: "server", attributes: .concurrent)
   private(set) var bridge: NWConnection?
   private let lock = NSLock()
   var onBridge: (() -> Void)?
-  private var spares: [Spare] = []
+  private var spares: [Spare] = [], lent: NWConnection?
+  private func lend(_ c: NWConnection) {  // a server that lends its Claude may also lend tools of its own: MCP, a line at a time
+    let w = LineWire(out: { d in c.send(content: d, completion: .contentProcessed { _ in }) }, shut: { c.cancel() })
+    let old = lock.withLock { () -> NWConnection? in
+      defer { lent = c }
+      return lent
+    }
+    old?.cancel()
+    listen(c, w)
+    log("server tools attached")
+    Links.shared.line(w, id: "my", name: "המערכות שלי")
+  }
+  private func listen(_ c: NWConnection, _ w: LineWire) {
+    c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 18) { d, _, end, err in
+      if let d { w.hear(d) }
+      if !end, err == nil {
+        self.listen(c, w)
+        return
+      }
+      w.ended()
+      c.cancel()
+      let mine = self.lock.withLock { () -> Bool in
+        guard self.lent === c else { return false }
+        self.lent = nil
+        return true
+      }
+      if mine { Links.shared.line(nil, id: "my", name: "") }
+    }
+  }
   func spare() -> Spare? {
     lock.withLock {
       spares.removeAll { $0.gone }
@@ -278,6 +338,10 @@ final class Server {
           self.lock.withLock { self.spares.append(Spare(c)) }
           return
         }
+        if hello.last == "tools" {
+          self.lend(c)
+          return
+        }
         self.lock.withLock {
           self.bridge?.cancel()
           self.bridge = c
@@ -302,11 +366,20 @@ final class Server {
       }
       let body = Data(b[h.upperBound...].prefix(len))
       let rest = Data(b[h.upperBound...].dropFirst(len))
-      func reply(_ code: String, _ o: String = "") {
-        let r = "HTTP/1.1 \(code)\r\nContent-Type: application/json\r\nContent-Length: \(o.utf8.count)\r\n\r\n\(o)"
+      func reply(_ code: String, _ o: String = "", _ type: String = "application/json") {
+        let r = "HTTP/1.1 \(code)\r\nContent-Type: \(type)\r\nContent-Length: \(o.utf8.count)\r\n\r\n\(o)"
         c.send(content: Data(r.utf8), completion: .contentProcessed { _ in self.read(c, rest) })
       }
       let path = head[0].split(separator: " ").dropFirst().first.map(String.init) ?? ""
+      if path.hasPrefix("/linked?"), head[0].hasPrefix("GET "), f["origin"] == nil {  // the browser comes back from the sign-in of a service; only one that Claudi has just opened is listened to
+        let q = URLComponents(string: path)?.queryItems ?? []
+        let fine = path.count < 8000 && Links.shared.arrived(Dictionary(q.map { ($0.name, $0.value ?? "") }) { a, _ in a })
+        reply(
+          fine ? "200 OK" : "400 Bad Request", Self.back(fine),
+          "text/html; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'"
+        )
+        return
+      }
       if path.hasPrefix("/api/") {
         guard f["origin"] == nil, !Config.secret("remote").isEmpty, self.same(f["authorization"] ?? "", "Bearer " + Config.secret("remote")) else {
           reply("401 Unauthorized", json(["error": "token"]))
@@ -409,7 +482,11 @@ final class BridgePipe: LinePipe {  // the Claude process lives on the server; t
     pump(b)
   }
   private func start() {
-    send(json(["claudi": "start", "lane": seat.lane, "lanes": Crew.most, "model": seat.model, "effort": seat.effort, "system": seat.system]))
+    send(
+      json([
+        "claudi": "start", "lane": seat.lane, "lanes": Crew.most, "model": seat.model, "effort": seat.effort, "system": seat.system,
+        "tools": seat.helper ? 0 : 1,
+      ]))
   }
   private func take(_ left: Double) {
     if dead { return }

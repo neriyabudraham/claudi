@@ -105,6 +105,7 @@ final class Crew: ObservableObject {  // everything here runs on the main thread
     Self.l.withLock { _ = Self.off.insert(lane) }
     desks.removeValue(forKey: n)?.brain.close()
     Act.drop(all: true, lane: lane)
+    Calls.shared.end(lane: lane)
     Chrome.shared.drop(lane)
   }
   private func finish(_ n: Int, _ d: Desk) {
@@ -164,7 +165,8 @@ struct Chips: View {
   static let row = CGFloat(32), gap = CGFloat(6), font = NSFont.systemFont(ofSize: 13, weight: .semibold)
   struct Row: Identifiable { let id: String, title: String, end: () -> Void }
   static var rows: [Row] {
-    Crew.shared.jobs.map { j in Row(id: "w\(j.id)", title: j.title) { Crew.shared.end(j.id) } }
+    Calls.shared.all.map { c in Row(id: "c\(c.id)", title: c.title) { Calls.shared.end(c.id) } }
+      + Crew.shared.jobs.map { j in Row(id: "w\(j.id)", title: j.title) { Crew.shared.end(j.id) } }
       + Runs.shared.all.map { r in Row(id: "r\(r.id)", title: r.title) { Runs.shared.end(r.id) } }
   }
   static func size(_ jobs: [Row]) -> CGSize {
@@ -174,6 +176,7 @@ struct Chips: View {
   }
   @ObservedObject var crew = Crew.shared
   @ObservedObject var runs = Runs.shared
+  @ObservedObject var calls = Calls.shared
   @State private var up = false
   @Environment(\.accessibilityReduceMotion) private var calm
   var body: some View {

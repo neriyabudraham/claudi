@@ -51,6 +51,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     log("permissions: microphone \(Perms.mic) accessibility \(Perms.hands) screen \(Perms.eyes), voice \(Config.shared.voice)")
     Shared.shared.sync()
     Update.shared.start()
+    MacLinks.start()
     let new = !App.welcomed
     if new { settings() }
     Task { @MainActor in
@@ -151,6 +152,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func applicationWillTerminate(_ n: Notification) {
     if !Place.wrong { Shared.shared.flush() }
     Runs.shared.stopAll()
+    Links.shared.rest()
     Fall.over()
   }
   static func room<V: View>(_ v: V, _ w: CGFloat, _ h: CGFloat) -> NSWindow {
@@ -163,6 +165,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     r.isReleasedWhenClosed = false
     r.contentView = NSHostingView(rootView: v)
     return r
+  }
+  func open(page p: Page) {
+    if window == nil, !Place.wrong {
+      let w = Self.room(SettingsView(page: p), 520, 700)
+      w.center()
+      window = w
+    } else {
+      Toolbox.now.go.send(p)
+    }
+    settings()
   }
   @objc func settings() {
     if window == nil {

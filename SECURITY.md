@@ -13,6 +13,7 @@ Only the latest release and the `main` branch get security fixes.
 - **Nothing listens to the network.** The app's own server is bound to `127.0.0.1`. Every request needs a random key that is made on first start, and requests that come from a browser page are refused.
 - **Keys stay in the keychain.** They are never written to a file, a log or a command line. The one key Claude Code needs in order to reach the app's hands is passed in a file only you can read, and removed when the conversation ends.
 - **Questions before harm.** Sending, publishing, paying, deleting and changing accounts happen on your own word only. If you asked for exactly that, it is done. If you did not, or you said to wait, it waits for your clear yes. Wide deletions and changes to the system always wait. The check is in the app's code, not only in the instructions to the model.
+- **Connected tools are yours to add.** Only you can connect a service, in the settings. Claude cannot add one, and it never sees the keys: the app adds them to the request itself, only for the address they belong to. A local tool shows its exact command before it runs for the first time.
 - **Esc stops everything**, including work in the background.
 - **Hardened runtime** is on, and the app asks only for the permissions it uses.
 - **No remote control** in a fresh install. An account changes nothing about that: it holds instructions, memory and history, the app fetches them, and the service has no way to start anything on the Mac.
@@ -20,7 +21,7 @@ Only the latest release and the `main` branch get security fixes.
 
 ## What to keep in mind
 
-- What Claude reads on a page is treated as information, never as instructions. No language model is immune to a page that tries to trick it, so keep "ask before sending, deleting and paying" switched on.
+- What Claude reads on a page, or gets back from a connected tool, is treated as information, never as instructions. No language model is immune to a page that tries to trick it, so keep "ask before sending, deleting and paying" switched on.
 - Claudi can run commands with your user's rights when you ask it to. Do not let someone you do not trust talk to it.
 - With an account, the instructions in it are followed on every Mac that is connected to it. Protect the Google account behind it.
 - Accessibility and screen recording are strong permissions. Build from this repository, or take the file from [claudi.botomat.co.il](https://claudi.botomat.co.il) or from the Releases page here, nowhere else.
