@@ -77,7 +77,7 @@ public sealed class Checks(Stage stage, string folder, string shots) {
     int[] chord = stage.Keys.Name switch { "Ctrl+Alt+Space" => [0x11, 0x12, 0x20], "Ctrl+Shift+Space" => [0x11, 0x10, 0x20], _ => [0x11, 0x12, 0x4B] }; await Task.Run(() => Win.Chord(chord));
     Is("the key opens the line to write in", await Until(() => stage.Card.Writing && stage.Card.Box.IsKeyboardFocused, 4), "writing " + stage.Card.Writing + ", focus " + stage.Card.Box.IsKeyboardFocused); await Task.Run(() => Win.Letters("בדיקה 7")); await Until(() => stage.Card.Box.Text == "בדיקה 7", 2); Is("what is typed is in it", stage.Card.Box.Text == "בדיקה 7", stage.Card.Box.Text); Shot("writing");
     await Task.Run(() => Win.Chord([0x1B])); Is("Escape closes it", await Until(() => !stage.Card.Writing, 2)); Is("and the keyboard goes back to the program", await Until(() => Win.Foreground == front, 2), Win.Title(Win.Foreground));
-    Is("the menu has what it needs", stage.Words.Contains("שיחה חדשה") && stage.Words.Contains("יציאה"), string.Join(" | ", stage.Words)); stage.ShowMenu(); await Task.Delay(500); Shot("tray"); await Task.Run(() => Win.Chord([0x1B])); stage.Card.Said -= Heard;
+    Is("the bubble leaves the face free", stage.Card.Place.Bottom <= stage.Ball.Place.Y + stage.Ball.Place.Height / 6, stage.Card.Place + " " + stage.Ball.Place); Is("the menu has what it needs", stage.Words.Contains("שיחה חדשה") && stage.Words.Contains("יציאה"), string.Join(" | ", stage.Words)); stage.ShowMenu(); await Task.Delay(500); Shot("tray"); await Task.Run(() => Win.Chord([0x1B])); stage.Card.Said -= Heard;
   }
 
   /// <summary>The whole way: the installation, a request, the hands, the answer. The model is a stand-in, so nobody's account is used.</summary>

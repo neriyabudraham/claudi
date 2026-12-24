@@ -64,6 +64,7 @@ jobs:
         if: always()
         run: |
           New-Item -ItemType Directory -Force shots | Out-Null
+          Get-Process WWAHost, CloudExperienceHostBroker -ErrorAction SilentlyContinue | Stop-Process -Force # the first questions of a new Windows, over the whole screen
           $mind = Start-Process node -ArgumentList 'got/tests/mind.mjs', '8471' -RedirectStandardOutput shots/mind.log -PassThru -WindowStyle Hidden
           $env:ANTHROPIC_BASE_URL = 'http://127.0.0.1:8471'; $env:ANTHROPIC_API_KEY = 'nobody'
           $p = Start-Process got/Claudi-windows-unsigned/Claudi.exe -ArgumentList '--check', "$pwd\shots\checks.json", '--shots', "$pwd\shots", '--brain' -PassThru

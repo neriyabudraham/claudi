@@ -69,13 +69,13 @@ public sealed class Stage : IDisposable {
 
   // ---- the menu
   IEnumerable<Tray.Item> Menu() {
-    yield return new("לכתוב לקלודי" + (Keys.Name.Length > 0 ? " (\u2066" + Keys.Name + "\u2069)" : ""), Open);
+    yield return new("לכתוב לקלודי", Open) { Key = Keys.Name };
     if (busy) yield return new("לעצור", Halt);
     yield return new("שיחה חדשה", () => { waiting = ""; Agent.Renew(); Card.Close(true); }); yield return new("-");
     var now = store.Text("model", Models[0].Id); yield return new("מודל", null, false, Models.Select(m => new Tray.Item(m.Name, () => { store.Set("model", m.Id); Agent.Redial(); }, m.Id == now)));
     if (Brain.Installed() == null) yield return new("להתקין את Claude Code", () => { Open(); Install(); }); else yield return new("להיכנס לחשבון Claude", () => { Open(); SignIn(); });
     yield return new("להפעיל עם Windows", () => Boot(!Boots), Boots); yield return new("-");
-    yield return new("קלודי, גרסה \u2066" + About.Version + "\u2069"); yield return new("יציאה", () => Application.Current.Shutdown());
+    yield return new("קלודי, גרסה " + About.Version); yield return new("יציאה", () => Application.Current.Shutdown());
   }
   public IReadOnlyList<string> Words => Menu().Select(x => x.Text).ToList();
   public void ShowMenu() => tray.Open();

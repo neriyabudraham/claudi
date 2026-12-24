@@ -24,6 +24,7 @@ public sealed class Child : IDisposable {
       UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
       StandardOutputEncoding = new UTF8Encoding(false), StandardErrorEncoding = new UTF8Encoding(false), WorkingDirectory = folder,
     };
+    if (Windows) p.StartInfo.EnvironmentVariables.Remove("PSModulePath");                              // PowerShell 7 leaves its own here, and Windows PowerShell then misses half of its commands
     foreach (var e in env ?? []) p.StartInfo.EnvironmentVariables[e.Key] = e.Value;
     p.EnableRaisingEvents = true;
     if (Windows) job = Job.Make(!keep);

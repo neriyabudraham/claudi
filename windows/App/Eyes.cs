@@ -69,7 +69,7 @@ public sealed class Eyes {
       n = new Node { Kind = kind, Name = name, Live = live, On = e.Cached.IsEnabled, El = e, Box = r.IsEmpty || double.IsInfinity(r.Width) ? Rectangle.Empty : new((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height) };
       n.Shown = !e.Cached.IsOffscreen && n.Box.Width > 1 && n.Box.Height > 1 && frame.IntersectsWith(n.Box);
       if (live && name.Length == 0) n.Name = Clean(string.Join(" ", Words(e, 0).Take(6)), 160) is { Length: > 0 } w ? w : Clean(e.Cached.HelpText, 80);
-      if (e.Cached.IsPassword) n.Value = "•••"; else if (kind is "field" or "choice" or "slider") n.Value = Value(e, kind);
+      if (e.Cached.IsPassword) n.Value = "•••"; else if (kind is "field" or "choice" or "slider") { n.Value = Value(e, kind); if (kind == "field" && n.Value == name && name.Length > 0 && !e.Cached.IsKeyboardFocusable) { n.Kind = "text"; n.Value = null; } }
       n.State = States(e, n);
       if (live ? n.Name.Length > 0 || n.Value != null || n.Box.Width > 1 : name.Length > 0 && name != above?.Name && !(above is { Live: true } && above.Name.Contains(name))) l.Add(n); else n = null;
     }
@@ -77,9 +77,9 @@ public sealed class Eyes {
   }
   static IEnumerable<string> Words(AutomationElement e, int deep) { if (deep > 5) yield break; foreach (AutomationElement k in e.CachedChildren) { if (!string.IsNullOrWhiteSpace(k.Cached.Name)) yield return k.Cached.Name; else foreach (var w in Words(k, deep + 1)) yield return w; } }
   static string? Value(AutomationElement e, string kind) {
-    if (e.GetCachedPropertyValue(ValuePattern.ValueProperty, true) is string s) return Clean(s, 400);
-    if (kind != "field") return null;
-    try { return e.TryGetCurrentPattern(TextPattern.Pattern, out var p) ? Clean(((TextPattern)p).DocumentRange.GetText(800), 400) : null; } catch (Exception x) when (x is ElementNotAvailableException or InvalidOperationException or System.Runtime.InteropServices.COMException) { return null; }
+    var s = e.GetCachedPropertyValue(ValuePattern.ValueProperty, true) as string; if (s is { Length: > 0 }) return Clean(s, 400);
+    if (kind != "field") return s;
+    try { return e.TryGetCurrentPattern(TextPattern.Pattern, out var p) ? Clean(((TextPattern)p).DocumentRange.GetText(800), 400) : s; } catch (Exception x) when (x is ElementNotAvailableException or InvalidOperationException or System.Runtime.InteropServices.COMException) { return null; }
   }
   static string States(AutomationElement e, Node n) {
     var l = new List<string>(); if (!n.On) l.Add("disabled"); if (Get(e, AutomationElement.HasKeyboardFocusProperty, false)) l.Add("focused");

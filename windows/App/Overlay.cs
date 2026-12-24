@@ -90,7 +90,7 @@ public sealed class Card : Glass {
 
   /// <summary>Above the character, or below it when there is no room; always whole on the screen.</summary>
   void Stand() {
-    if (!IsVisible || Handle == IntPtr.Zero) return; var b = ball.Place; var r = Place; var d = Desk(b); var x = b.X + b.Width / 2 - r.Width / 2; var y = b.Y - r.Height + b.Height / 12; if (y < d.Top) y = b.Bottom - b.Height / 12; if (y + r.Height > d.Bottom) { y = Math.Max(d.Top, d.Bottom - r.Height); x = b.X > d.X + d.Width / 2 ? b.X - r.Width : b.Right; }
+    if (!IsVisible || Handle == IntPtr.Zero) return; var b = ball.Place; var r = Place; r.Height = (int)Math.Ceiling(ActualHeight * (PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M22 ?? 1)); var d = Desk(b); var x = b.X + b.Width / 2 - r.Width / 2; var y = b.Y - r.Height + b.Height / 12; if (y < d.Top) y = b.Bottom - b.Height / 12; if (y + r.Height > d.Bottom) { y = Math.Max(d.Top, d.Bottom - r.Height); x = b.X > d.X + d.Width / 2 ? b.X - r.Width : b.Right; }
     x = Math.Max(d.Left, Math.Min(d.Right - r.Width, x)); if (x != r.X || y != r.Y) Win.Put(Handle, x, y);
   }
 }
