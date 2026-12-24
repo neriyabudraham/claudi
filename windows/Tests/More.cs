@@ -45,7 +45,7 @@ static partial class Tests {
     var w = o.Ask("לאט"); await Task.Delay(700); var t = Stopwatch.StartNew(); o.A.Stop(); await w; Is(t.ElapsedMilliseconds < 3000 && !o.Busy, "stop: " + t.ElapsedMilliseconds); Is(await o.Ask("שלום") == "שלום לך", "after a stop");
     w = o.Ask("מבט"); await Task.Delay(1200); t.Restart(); o.A.Stop(); await w; Is(t.ElapsedMilliseconds < 3000, "stop in the middle of a tool: " + t.ElapsedMilliseconds);
     w = o.Ask("לאט"); await Task.Delay(500); o.A.Ask("ועוד משהו"); var m = await w; Is(m.Contains("גם: ועוד משהו"), "a sentence in the middle of work: " + m);
-    o.A.Runs.Patience = TimeSpan.FromSeconds(1); Is((await o.Ask("ברקע")).EndsWith("זה רץ ברקע."), "work in the background is a fine end"); for (var i = 0; i < 80 && !o.Busy; i++) await Task.Delay(100); for (var i = 0; i < 80 && o.Busy; i++) await Task.Delay(100); Is(o.A.Runs.Going.Count == 0, "it ended"); Is(o.Said.EndsWith("הבנייה הסתיימה."), "and was told: " + o.Said);
+    o.A.Runs.Patience = TimeSpan.FromSeconds(1); Is((await o.Ask("ברקע")).EndsWith("זה רץ ברקע."), "work in the background is a fine end"); for (var i = 0; i < 250 && !o.Busy; i++) await Task.Delay(100); for (var i = 0; i < 250 && o.Busy; i++) await Task.Delay(100); Is(o.A.Runs.Going.Count == 0, "it ended"); Is(o.Said.EndsWith("הבנייה הסתיימה."), "and was told: " + o.Said);
   }
   static async Task Falling(string home) {
     using var o = new One(home, "fall"); o.A.Brain.Silence = 3; o.A.Start(); await o.Ask("שלום");

@@ -78,7 +78,7 @@ static partial class Tests {
     var win = Child.Windows; var r = new Runs(home) { Patience = TimeSpan.FromSeconds(win ? 20 : 1) }; var none = CancellationToken.None;
     Is(await r.Run(win ? "Write-Output 'שלום עולם'" : "echo 'שלום עולם'", false, "x", none) == "שלום עולם", "hebrew comes back");
     var f = await r.Run(win ? "cmd /c exit 3" : "exit 3", false, "x", none); Is(f.StartsWith("exit code 3"), "exit code: " + f);
-    var e = await r.Run(win ? "Get-Item C:\\nothing-here" : "ls /nothing-here", false, "x", none); Is(e.StartsWith("exit code") && e.Contains("nothing-here"), "an error is told: " + e);
+    var e = await r.Run(win ? "Get-Item C:\\nothing-here" : "ls /nothing-here", false, "x", none); Is(e.StartsWith("exit code") && e.Contains("nothing-here"), "an error is told: " + e); if (win) { var q = await r.Run("cmd /c exit 7", false, "x", none); Is(q.StartsWith("exit code 7"), "the code of a program: " + q); q = await r.Run("Get-Item C:\\Windows | Out-Null # fine", false, "x", none); Is(q == "done, with no output", "a note at the end: " + q); }
     var big = await r.Run(win ? "1..20000 | % { \"line $_\" }" : "seq 1 40000", false, "x", none); Is(big.Length < 15_000 && big.Contains("left out") && big.EndsWith(win ? "line 20000" : "40000"), "a long output is cut in the middle");
     var end = new TaskCompletionSource<string>(); r.Finished += s => end.TrySetResult(s);
     var b = await r.Run(win ? "Start-Sleep 3; 'finally'" : "sleep 2; echo finally", !win ? false : true, "בנייה", none); Is(b.StartsWith("running in the background as run") && r.Going.SequenceEqual(new[] { "בנייה" }), "goes on by itself: " + b);

@@ -61,8 +61,9 @@ jobs:
           got/tests/Tests.exe got/tests/words.json
           exit $LASTEXITCODE
       - name: The app itself, with a stand-in for the model
+        if: always()
         run: |
-          New-Item -ItemType Directory shots | Out-Null
+          New-Item -ItemType Directory -Force shots | Out-Null
           $mind = Start-Process node -ArgumentList 'got/tests/mind.mjs', '8471' -RedirectStandardOutput shots/mind.log -PassThru -WindowStyle Hidden
           $env:ANTHROPIC_BASE_URL = 'http://127.0.0.1:8471'; $env:ANTHROPIC_API_KEY = 'nobody'
           $p = Start-Process got/Claudi-windows-unsigned/Claudi.exe -ArgumentList '--check', "$pwd\shots\checks.json", '--shots', "$pwd\shots", '--brain' -PassThru

@@ -27,7 +27,7 @@ public sealed class Runs(string home) {
   // The command travels in the environment: no quoting, no temporary file, any alphabet.
   const string Frame = "$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=New-Object Text.UTF8Encoding $false; $OutputEncoding=[Console]::OutputEncoding; "
     + "function trash { Add-Type -AssemblyName Microsoft.VisualBasic; foreach ($a in $args) { foreach ($i in @(Get-Item -Path $a -Force -ErrorAction Stop)) { if ($i.PSIsContainer) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($i.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin') } else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($i.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin') }; 'in the Recycle Bin: ' + $i.FullName } } }; "
-    + "$global:LASTEXITCODE=0; $run=[scriptblock]::Create($env:CLAUDI_RUN); Remove-Item Env:CLAUDI_RUN; . $run | Out-String -Stream -Width 220; if (-not $? -and $LASTEXITCODE -eq 0) { exit 1 }; exit $LASTEXITCODE";
+    + "$global:LASTEXITCODE=$null; $global:ClaudiOk=$true; $run=[scriptblock]::Create($env:CLAUDI_RUN + [char]10 + '$global:ClaudiOk=$?'); Remove-Item Env:CLAUDI_RUN; . $run | Out-String -Stream -Width 220; if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }; if (-not $ClaudiOk) { exit 1 }; exit 0";
   Child Make(string command) => Child.Windows
     ? new Child(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", Frame], home, true, new() { ["CLAUDI_RUN"] = command })
     : new Child("/bin/sh", ["-c", command], home, true);
