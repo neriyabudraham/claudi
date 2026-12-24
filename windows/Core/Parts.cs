@@ -60,7 +60,7 @@ sealed class Parts {
   }
 
   /// A line that breaks is picked up where it stopped, up to five times with nothing new in between.
-  static async Task Fetch(HttpClient http, Piece p, string to, Action<long> far, CancellationToken stop) {
+  internal static async Task Fetch(HttpClient http, Piece p, string to, Action<long> far, CancellationToken stop) {
     var part = to + ".part"; var from = p.From.EndsWith("/", StringComparison.Ordinal) ? p.From + p.Name : p.From;
     for (var tries = 0; ;) {
       var had = new FileInfo(part) is { Exists: true } f ? f.Length : 0; if (had > p.Size) { File.Delete(part); had = 0; }

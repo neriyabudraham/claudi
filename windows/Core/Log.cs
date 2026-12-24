@@ -5,7 +5,11 @@ using System.Text;
 
 namespace Claudi;
 
-public static class About { public const string Version = "0.1"; }
+/// <summary>Build 0 is a copy that was built from the source: it is not installed anywhere and does not update itself.</summary>
+public static class About {
+  static readonly Version it = typeof(About).Assembly.GetName().Version ?? new(0, 0, 0, 0);
+  public static readonly string Version = it.Major + "." + it.Minor; public static readonly int Build = Math.Max(0, it.Revision);
+}
 
 /// <summary>What happened, for when something goes wrong. Never what was said, typed or read.</summary>
 public static class Log {

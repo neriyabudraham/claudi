@@ -10,7 +10,7 @@ namespace Claudi;
 
 public static class Look {
   static SolidColorBrush B(byte a, byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromArgb(a, r, g, b)); x.Freeze(); return x; }
-  public static readonly Brush Ink = B(255, 251, 243, 238), Dim = B(255, 206, 186, 177), Night = B(244, 24, 17, 19), Line = B(34, 255, 255, 255), Weak = B(30, 255, 255, 255), Coral = B(255, 255, 140, 97), Dark = B(255, 41, 13, 8);
+  public static readonly Brush Ink = B(255, 251, 243, 238), Dim = B(255, 206, 186, 177), Night = B(244, 24, 17, 19), Floor = B(255, 24, 17, 19), Line = B(34, 255, 255, 255), Weak = B(30, 255, 255, 255), Coral = B(255, 255, 140, 97), Dark = B(255, 41, 13, 8);
   static FontFamily? font;
   /// <summary>IBM Plex Sans Hebrew, from inside the program.</summary>
   public static FontFamily Font(string folder) {

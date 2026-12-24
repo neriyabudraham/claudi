@@ -83,11 +83,13 @@ public static class Win {
     }
     return l;
   }
+  static readonly string[] flyouts = { "SearchHost", "SearchApp", "SearchUI", "StartMenuExperienceHost" };
   public static bool Raise(IntPtr h) {
     if (IsIconic(h)) ShowWindow(h, 9);
-    for (var i = 0; i < 3 && GetForegroundWindow() != h; i++) {
+    for (var i = 0; i < 6 && GetForegroundWindow() != h; i++) {
       if (i > 0) Nudge();                                                    // Windows lets the program with the last input change the front window
-      if (i < 2) SetForegroundWindow(h);
+      if (i is 2 or 4 && Exe(Owner(GetForegroundWindow())) is { Length: > 0 } e && Array.IndexOf(flyouts, Path.GetFileNameWithoutExtension(e)) >= 0) { Send(K(0x1B, 1, 0), K(0x1B, 1, 2)); System.Threading.Thread.Sleep(150); } // the search and Start stay over everything until they are closed
+      if (i % 3 < 2) SetForegroundWindow(h);
       else { var to = GetWindowThreadProcessId(GetForegroundWindow(), out _); var my = GetCurrentThreadId(); AttachThreadInput(my, to, true); BringWindowToTop(h); SetForegroundWindow(h); AttachThreadInput(my, to, false); }
       System.Threading.Thread.Sleep(40);
     }

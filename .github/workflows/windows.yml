@@ -31,6 +31,20 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           Copy-Item Tests/words.json, dev/mind.mjs, dev/check.ps1 ../out/tests; Copy-Item Tests/clips ../out/tests/clips -Recurse
           Get-FileHash ../out/app/Claudi.exe | Format-List
+      - name: Versions for the rehearsal of updating # they read their news from this computer only, by a key that is thrown away here
+        working-directory: windows
+        run: |
+          $site = 'http://127.0.0.1:8472/'; New-Item -ItemType Directory ../out/trial | Out-Null; $key = node dev/news.mjs key ../out/key.pem
+          "namespace Claudi; static class Trial { public const string Site = `"$site`", Key = `"$key`"; }" | Set-Content ../out/Trial.cs
+          $n = 0
+          foreach ($kind in 'TRIAL', 'TRIAL', 'BROKEN', 'HANGS') {
+            $n++; dotnet build Claudi.csproj -c Release -o ../out/v$n -p:ClaudiBuild=$n -p:ClaudiTrial=$kind "-p:ClaudiTrialFile=$((Resolve-Path ../out/Trial.cs).Path)" -v quiet
+            if ($LASTEXITCODE) { exit 1 }
+            Copy-Item ../out/v$n/Claudi.exe ../out/trial/Claudi-$n.exe
+            node dev/news.mjs sign ../out/key.pem ../out/trial/Claudi-$n.exe 1.2 $n "${site}Claudi-$n.exe" ../out/trial/news-$n.json 'זאת גרסת ניסיון.'
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          Remove-Item ../out/key.pem; Copy-Item dev/trial.ps1, dev/serve.mjs ../out/trial
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Claudi-windows-unsigned
@@ -41,6 +55,12 @@ jobs:
         with:
           name: tests
           path: out/tests
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trial
+          path: out/trial
           retention-days: 1
           if-no-files-found: error
   try:
@@ -80,6 +100,10 @@ jobs:
           if ($p.HasExited) { 'it is not running'; Get-Content $env:LOCALAPPDATA\Claudi\claudi.log; exit 1 }
           $again = Start-Process got/Claudi-windows-unsigned/Claudi.exe -PassThru; if (-not $again.WaitForExit(8000)) { 'a second one stayed open'; exit 1 }
           $m = Get-Process -Id $p.Id; "running, $([int]($m.WorkingSet64 / 1MB)) MB, $([math]::Round($m.CPU, 1)) s of processor"; Copy-Item $env:LOCALAPPDATA\Claudi\claudi.log shots/first.log -ErrorAction SilentlyContinue; Stop-Process $p
+      - name: Installing, updating, a bad update, and leaving
+        timeout-minutes: 6
+        if: always()
+        run: got/trial/trial.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
