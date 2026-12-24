@@ -19,7 +19,7 @@ Behind it is Claude, through Claude Code with your own subscription or with your
 - Shows a live transcript next to the pointer and answers in writing. A voice can be switched on.
 - Remembers what you asked it to remember.
 
-It asks before sending, deleting or paying. Esc stops it at once.
+Ask it to send or delete something and it does so, to the end. Tell it to wait and it prepares everything and waits. It asks first about sending, deleting or paying that you did not clearly ask for, and about any wide deletion. Esc stops it at once.
 
 ## Install
 

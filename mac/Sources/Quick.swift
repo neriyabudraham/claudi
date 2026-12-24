@@ -27,7 +27,7 @@ struct Quick {
     }
     var w = String(t).split(separator: " ").map(String.init)
     while w.count > 1, lead.contains(w[0]) { w.removeFirst() }
-    while w.count > 1, trail.contains(w[w.count - 1]) { w.removeLast() }
+    while w.count > 1, trail.contains(w[w.count - 1]), !(w[w.count - 1].hasPrefix("קל") && ["את", "של"].contains(w[w.count - 2])) { w.removeLast() }  // "update Claudi" is about him, "open Chrome, Claudi" is to him
     return w.joined(separator: " ")
   }
   private static func m(_ s: String, _ p: String) -> Bool { s.range(of: "^(?:\(p))$", options: .regularExpression) != nil }
