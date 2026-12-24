@@ -18,6 +18,22 @@ extension Checks {
     defer { Hands.dry = false }
     let h = Hands.shared
     h.arm()
+    // without the mouse: what needs it says so, the rest goes on
+    let chosen = Pointer.now
+    Config.shared.pointer = .never
+    let tried: ([String: Any]) -> String = { st in
+      Checks.wait { () async -> String in do { return try await h.step(st) } catch { return "no: \(error.localizedDescription)" } } ?? "nothing"
+    }
+    let still = tried(["do": "click", "text": "שמירה"])
+    let pulled = tried(["do": "drag", "x": 1, "y": 1, "to": ["x": 5, "y": 5]])
+    let moved = tried(["do": "move", "x": 1, "y": 1])
+    let wrote = tried(["do": "type", "text": "שלום"])
+    ok(still.contains("without the mouse"), "a press leaves the mouse alone: \(still.prefix(80))")
+    ok(
+      pulled.contains("needs the mouse") && moved.contains("needs the mouse"),
+      "moving says that it needs the mouse: \(pulled.prefix(60)) / \(moved.prefix(60))")
+    ok(!wrote.hasPrefix("no:"), "typing goes on: \(wrote.prefix(60))")
+    Config.shared.pointer = chosen
     // the scanner: whole steps only, whatever the text is cut into
     let src =
       #"{"note":"steps","steps":[{"do":"type","text":"a \"}] { [ \\"},{"do":"drag","to":{"x":1,"y":[2]}} , {"do":"key","keys":"cmd+t"}],"image":true,"more":[{"do":"no"}]}"#

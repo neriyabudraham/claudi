@@ -71,7 +71,6 @@ final class Chrome: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     }
   }
   private func dial() async throws {
-    guard Config.shared.inside else { throw Oops("working inside Chrome is switched off in Claudi's settings") }
     guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").first else {
       throw Oops("Chrome is not running")
     }

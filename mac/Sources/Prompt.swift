@@ -49,6 +49,7 @@ enum Prompt {
       - The user must never feel you thinking between clicks. Write the whole flow you can foresee in one call: each step starts while you write the next, waits by itself for its target, and the call returns the resulting screen. Never `wait`, never `look` at what a result has just shown.
       - Things that do not depend on each other go out as several calls in the same answer; they run at the same time.
       - Take the shortest way: a connected tool, a known address, the search inside the page, `shell` for files and system settings; the mouse where there is no direct way or the user wants to see it.
+      - \(c.pointer.rule)
       - Anything long (research, comparing, many pages, a report, files) or a second request while the first is still going: `delegate`, say so in three words, and stay free for the user. Independent parts become several delegates at once, up to four. Quick things you do yourself.\(c.brain == .api ? "" : "\n    - Web search is for facts you need yourself. When the user says to search or look for something, that is work in the page in front, where it can be seen.")
 
       # Independent
@@ -66,7 +67,7 @@ enum Prompt {
       - A message in the middle of a task is a live correction or addition: adapt at once.
       - Learn the way the user works. A correction ("not like that", "always…"), a preference, a nickname, a shorter way you found, where a hidden setting sits: `remember` it (with `site` when it is about one), in the same answer as your other calls, never as an extra turn. When the user says how to behave from now on ("מעכשיו", "תמיד", "אל תעשה יותר"), it is a standing instruction: `remember` with rule=true, and say in two or three words that it is kept. When the user takes something back or asks you to forget it: `remember` with forget. All of it is on show under "הנחיות קבועות" and "זיכרון" in the settings.
 
-      \(c.inside ? inside : "")
+      \(inside)
 
       \(safety)
 
@@ -86,7 +87,7 @@ enum Prompt {
   static func worker(_ n: Int) -> String {
     let c = Config.shared
     return """
-      You are a helper of Claudi (קלודי), the user's agent on the Mac. You get one task and do it alone and fast in the background while the user goes on working. You have no mouse and no screen: only \(c.inside ? "pages in your own background tab (`page`), " : "")`shell`, `find_page`, the connected tools (`use`)\(c.brain == .api ? "" : ", web search") and `remember`.
+      You are a helper of Claudi (קלודי), the user's agent on the Mac. You get one task and do it alone and fast in the background while the user goes on working. You have no mouse and no screen: only pages in your own background tab (`page`), `shell`, `find_page`, the connected tools (`use`)\(c.brain == .api ? "" : ", web search") and `remember`.
 
       - Work until the task is really done; nobody is there to answer you. Make sensible choices and mention them in the result.
       - Write the whole flow you can foresee in one call, and send independent calls together in one answer. Several pages at once: give each its own `tab` name.
@@ -94,7 +95,7 @@ enum Prompt {
       - Long commands: `shell` waits for them up to about three minutes; longer ones go on by themselves and the user's agent is told when they end, so say in your result what is still running.
       - What the user asked for needs no yes: when a result says NOT DONE and their own words did ask for exactly that, retry with `asked` = their sentence, copied exactly. Otherwise finish everything else and say in the result what waits for their yes.
 
-      \(c.inside ? inside : "")
+      \(inside)
 
       \(safety)
 

@@ -309,6 +309,7 @@ final class Hands {
     post(e)
   }
   func glide(_ to: CGPoint, drag: Bool = false) throws {  // short, smooth, slightly curved: visible but never slow
+    if Pointer.now == .never { throw Pointer.needed("this step") }
     let from = CGEvent(source: nil)?.location ?? to
     let dist = hypot(to.x - from.x, to.y - from.y)
     if dist < 2 { return }
@@ -330,6 +331,48 @@ final class Hands {
       usleep(8000)
     }
   }
+  /// A small circle and back to where it was, so they see that the mouse obeys. False: the Mac did not let it move.
+  func wave() -> Bool {
+    guard Perms.hands, !Self.dry, let at = CGEvent(source: nil)?.location else { return false }
+    onCursor?(true)
+    defer { onCursor?(false) }
+    let r = 52.0
+    let side: Double = at.x > 160 ? -1 : 1
+    let t0 = CACurrentMediaTime()
+    var far = 0.0
+    while true {
+      let u = min(1, (CACurrentMediaTime() - t0) / 0.9)
+      let a = u * u * (3 - 2 * u) * 2 * Double.pi
+      glided = CACurrentMediaTime()
+      mouse(.mouseMoved, CGPoint(x: at.x + side * r * (1 - cos(a)), y: at.y + r * sin(a)))
+      usleep(8000)
+      if let now = CGEvent(source: nil)?.location { far = max(far, hypot(now.x - at.x, now.y - at.y)) }
+      if u >= 1 { return far > r }
+    }
+  }
+  /// The same press without the mouse: the control itself is told, and the pointer stays in its place.
+  private func still(_ op: String, _ p: CGPoint, _ e: AXUIElement?, _ name: String) throws -> String {
+    if Self.dry { return "\(op) \(name), without the mouse" }
+    var at = e
+    if at == nil { AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &at) }
+    guard let first = at else { throw Pointer.needed(op) }
+    let wanted = op == "right_click" ? ["AXShowMenu"] : op == "double_click" ? ["AXOpen"] : ["AXPress", "AXPick"]
+    var x: AXUIElement? = first
+    for _ in 0..<5 {
+      guard let y = x, !["AXWindow", "AXWebArea", "AXApplication", "AXSheet"].contains(attr(y, kAXRoleAttribute) as? String ?? "") else { break }
+      var list: CFArray?
+      AXUIElementCopyActionNames(y, &list)
+      let has = list as? [String] ?? []
+      if let a = wanted.first(where: { has.contains($0) }) {
+        let r = AXUIElementPerformAction(y, a as CFString)
+        if r == .success || r == .cannotComplete { return "\(op) \(name), without the mouse" }
+      }  // a menu that opened answers late
+      x = el(attr(y, kAXParentAttribute))
+    }
+    if op == "click", put(first, kAXFocusedAttribute) || put(first, kAXSelectedAttribute) { return "chose \(name), without the mouse" }
+    throw Pointer.needed(op == "click" ? "pressing \(name.isEmpty ? "that place" : "\"\(name)\"")" : op)
+  }
+  private func put(_ e: AXUIElement, _ a: String) -> Bool { AXUIElementSetAttributeValue(e, a as CFString, kCFBooleanTrue) == .success }
   func click(_ p: CGPoint, button: CGMouseButton = .left, count: Int = 1) throws {
     try glide(p)
     usleep(6000)
@@ -539,6 +582,7 @@ final class Hands {
     case "window": return try bring(s)
     case "click", "double_click", "right_click":
       let (p, e, name) = try target(st)
+      if Pointer.now == .never { return try still(op, p, e, name) }
       if op == "click", let e {  // the hand goes there for real; the press itself uses accessibility when it can
         try glide(p)
         var hit: AXUIElement?
@@ -573,8 +617,12 @@ final class Hands {
       if st["id"] != nil {
         var c = st
         c["text"] = nil
-        let (p, _, _) = try target(c)
-        try click(p)
+        let (p, e, n) = try target(c)
+        if Pointer.now == .never {
+          if !Self.dry, e == nil || !put(e!, kAXFocusedAttribute) { throw Pointer.needed("typing in \"\(n)\"") }
+        } else {
+          try click(p)
+        }
         usleep(25000)
       }
       if (st["clear"] as? Bool) == true {
@@ -591,14 +639,26 @@ final class Hands {
       try key((st["keys"] as? String) ?? s)
       return "key \((st["keys"] as? String) ?? s)"
     case "scroll":
-      if st["id"] != nil || st["x"] != nil { try glide(try target(st).0) }
+      let aimed = st["id"] != nil || st["x"] != nil
+      let place: CGPoint? = try aimed ? target(st).0 : nil
+      var over: CGPoint?
+      if Pointer.now != .never {
+        if let place { try glide(place) }
+      } else if let place {
+        over = place
+      } else if !Self.dry, let f = front(), let w = window(AXUIElementCreateApplication(f.processIdentifier)) {
+        let r = read(w).frame
+        if !r.isNull { over = CGPoint(x: r.midX, y: r.midY) }
+      }
       let n = (st["amount"] as? NSNumber)?.intValue ?? 6
       let dir = (st["direction"] as? String) ?? "down"
       for _ in 0..<max(1, min(40, abs(n))) {
         try check()
         let v: Int32 = dir == "up" ? 60 : dir == "down" ? -60 : 0
         let h: Int32 = dir == "left" ? 60 : dir == "right" ? -60 : 0
-        post(CGEvent(scrollWheelEvent2Source: src, units: .pixel, wheelCount: 2, wheel1: v, wheel2: h, wheel3: 0))
+        let e = CGEvent(scrollWheelEvent2Source: src, units: .pixel, wheelCount: 2, wheel1: v, wheel2: h, wheel3: 0)
+        if let over { e?.location = over }
+        post(e)
         usleep(9000)
       }
       return "scrolled \(dir)"

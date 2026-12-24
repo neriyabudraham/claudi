@@ -10,7 +10,7 @@ struct Quick {
   static func match(_ raw: String, quiet: Bool = Config.shared.quiet) -> Quick? {
     let s = norm(raw)
     guard !s.isEmpty, s.count < 60 else { return nil }
-    return voice(s, quiet) ?? keys(s) ?? sound(s) ?? answers(s) ?? version(s) ?? disk(s) ?? open(s)
+    return voice(s, quiet) ?? keys(s) ?? sound(s) ?? mouse(s, raw) ?? answers(s) ?? version(s) ?? disk(s) ?? open(s)
   }
 
   // Only the words that matter: no punctuation, no vowel marks, no "קלודי", no politeness.
@@ -220,6 +220,19 @@ struct Quick {
       return Quick(name: "looked for a newer version of himself") { await Update.shared.asked(go: false) }
     }
     return nil
+  }
+  private static func mouse(_ s: String, _ raw: String) -> Quick? {
+    if raw.contains("?") { return nil }
+    if m(s, "(?:תזיז|תזיזי|תניע)(?: לי)?(?: רגע| קצת)* את העכבר(?: רגע| קצת)*|תראה לי (?:שאתה יכול להזיז|איך אתה מזיז) את העכבר|move the mouse") {
+      return Quick(name: "moved the mouse to show it works") { Pointer.demo() }
+    }
+    guard let p = Pointer.asked(s) else { return nil }
+    return Quick(name: "set the mouse to \(p.rawValue)") {
+      await MainActor.run { Config.shared.pointer = p }
+      if Perms.hands { return p.said }
+      await MainActor.run { Pointer.allow() }
+      return Pointer.missing
+    }
   }
   private static func disk(_ s: String) -> Quick? {
     guard

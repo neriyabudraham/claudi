@@ -46,7 +46,7 @@ final class Config: ObservableObject {
       if history { Task.detached(priority: .utility) { Know.learn() } }
     }
   }  // may read Chrome's history, on this Mac only
-  @Published var inside: Bool { didSet { d.set(inside, forKey: "inside") } }  // work inside the pages of their open Chrome
+  @Published var pointer: Pointer { didSet { d.set(pointer.rawValue, forKey: "pointer") } }  // when Claudi moves the mouse
   @Published var helper: String { didSet { d.set(helper, forKey: "helper") } }  // the helpers' model
   @Published var remote: Bool { didSet { d.set(remote, forKey: "remote") } }  // answers their phone, the API and the MCP
   func speak(_ on: Bool) {
@@ -59,8 +59,8 @@ final class Config: ObservableObject {
   private init() {
     d.register(defaults: [
       "brain": "cli", "model": "claude-opus-5-6", "effort": "low", "voice": "off", "speed": 1.12, "linger": 7.0, "size": 132.0, "userName": "",
-      "sshTarget": "", "askBeforeRisky": true, "captions": true, "history": false, "inside": true, "helper": "claude-opus-5-6", "remote": false,
-      "port": 47970, "pack": 150_000,
+      "sshTarget": "", "askBeforeRisky": true, "captions": true, "history": false, "helper": "claude-opus-5-6", "remote": false, "port": 47970,
+      "pack": 150_000,
     ])
     brain = BrainKind(rawValue: d.string(forKey: "brain") ?? "") ?? .cli
     model = d.string(forKey: "model")!
@@ -74,7 +74,7 @@ final class Config: ObservableObject {
     askBeforeRisky = d.bool(forKey: "askBeforeRisky")
     captions = d.bool(forKey: "captions")
     history = d.bool(forKey: "history")
-    inside = d.bool(forKey: "inside")
+    pointer = Pointer(rawValue: d.string(forKey: "pointer") ?? "") ?? (d.object(forKey: "inside") as? Bool == false ? .show : .smart)
     helper = d.string(forKey: "helper")!
     remote = d.bool(forKey: "remote")
     port = UInt16(d.integer(forKey: "port"))

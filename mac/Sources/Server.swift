@@ -8,7 +8,7 @@ enum Tools {
   static func list(_ lane: String = "main") -> [[String: Any]] {
     all.filter {
       let n = $0["name"] as? String ?? ""
-      return (lane == "main" || hands.contains(n)) && (n != "page" || Config.shared.inside)
+      return (lane == "main" || hands.contains(n))
     }.map {
       var t = $0
       t["annotations"] = ["readOnlyHint": true]

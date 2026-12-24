@@ -43,6 +43,37 @@ extension Checks {
       ok(name(s, true) == "opened the list of full disk access", "the disk: \(s) → \(name(s, true))")
     }
     ok(name("תן ליוסי גישה מלאה לכונן המשותף", true) == "-", "somebody else's disk is not this")
+    // the mouse: the choice, by saying it
+    for s in [
+      "תשתמש בעכבר", "תשתמש אתה בעכבר", "קלודי, תשתמש בעצמך בעכבר", "היי קלודי תשתמש בעכבר בעצמך", "תעבוד עם העכבר", "תשתלט על העכבר",
+      "אני רוצה שתשתמש בעכבר", "תעשה הכל עם העכבר", "מעכשיו תעבוד עם העכבר והמקלדת", "use the mouse", "Please use the mouse yourself.",
+    ] { ok(name(s, true) == "set the mouse to show", "the mouse, always: \(s) → \(name(s, true))") }
+    for s in [
+      "אל תיגע בעכבר", "אל תיגע לי בעכבר שלי", "אל תזיז את העכבר", "לא תזיז את העכבר", "אל תשתמש בעכבר", "תעבוד בלי העכבר", "תעבוד בלי עכבר",
+      "בלי העכבר בבקשה", "תפסיק להזיז את העכבר", "תפסיק להזיז לי את העכבר", "תעזוב את העכבר", "תעבוד בלי להזיז את העכבר", "don't move the mouse",
+      "do not use my mouse", "work without the mouse",
+    ] { ok(name(s, true) == "set the mouse to never", "the mouse, never: \(s) → \(name(s, true))") }
+    for s in ["תשתמש בעכבר רק כשצריך", "תשתמש בעכבר כשאין ברירה", "תעבוד עם העכבר לפי הצורך", "עכבר רק כשצריך", "use the mouse only when needed"] {
+      ok(name(s, true) == "set the mouse to smart", "the mouse, when needed: \(s) → \(name(s, true))")
+    }
+    for s in [
+      "אתה יכול להשתמש בעכבר", "אתה יכול להשתמש בעכבר?", "תשתמש בעכבר?", "תזיז את העכבר ימינה", "תעבוד ברקע", "תשתמש בעכבר ותפתח את כרום",
+      "תקנה לי עכבר", "תחפש עכבר בלי חוט", "תשלח לדנה שתשתמש בעכבר",
+    ] { ok(!name(s, true).contains("mouse"), "not a setting of the mouse: \(s) → \(name(s, true))") }
+    ok(name("תזיז את העכבר", true) == "moved the mouse to show it works", "the demonstration by asking")
+    let chosen = Pointer.now
+    defer { Config.shared.pointer = chosen }
+    for p in Pointer.allCases {
+      Config.shared.pointer = p
+      ok(
+        Prompt.system.contains(p.rule) && Pointer.allCases.filter { Prompt.system.contains($0.rule) }.count == 1
+          && UserDefaults.standard.string(forKey: "pointer") == p.rawValue, "Claude is told, and it is kept: \(p.rawValue)")
+    }
+    ok(
+      Pointer.show.hides("click", front: true, lane: "main") && !Pointer.show.hides("read", front: true, lane: "main")
+        && !Pointer.show.hides("click", front: false, lane: "main") && !Pointer.show.hides("click", front: true, lane: "2")
+        && !Pointer.smart.hides("click", front: true, lane: "main"), "in front of them: only the steps on the page they look at")
+    Config.shared.pointer = chosen
     ok(
       Hands.barred("ls: /x: Operation not permitted") && !Hands.barred("ls: /x: No such file or directory"),
       "a closed folder is told apart from a missing one")

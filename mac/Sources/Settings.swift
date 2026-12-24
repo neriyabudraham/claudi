@@ -162,6 +162,7 @@ struct SettingsView: View {
       top
       UpdateView()
       if !ready { rights }
+      MouseCard(hands: hands)
       files
       claude
       AccountCard(page: $page)
@@ -194,9 +195,7 @@ struct SettingsView: View {
           }
         }
       }
-      perm("נגישות", "להזיז את העכבר ולהקליד.", hands) {
-        AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-      }
+      perm("עכבר ומקלדת", "להזיז את העכבר, ללחוץ ולהקליד. במק זה המסך ״נגישות״.", hands) { Pointer.allow() }
       perm(
         "הקלטת מסך",
         "לראות את המסך. ברשימה מדליקים את \(Place.name). ‏Claude היא אפליקציה אחרת. לא מופיע? מוסיפים בלחצן + מתוך \(Place.folder)"
@@ -338,7 +337,6 @@ struct SettingsView: View {
       LabeledContent("גודל") { Slider(value: $c.size, in: 80...260) { _ in k.stage?.resize() } }
       Toggle("להציג תמלול", isOn: $c.captions)
       Toggle("לשאול לפני שליחה, מחיקה או תשלום שלא ביקשתי", isOn: $c.askBeforeRisky)
-      Toggle("לעבוד בתוך דפים בכרום, בלי העכבר", isOn: $c.inside)
       Toggle("ללמוד איך אני עובד מתוך ההיסטוריה של כרום (נשאר במחשב)", isOn: $c.history).onChange(of: c.history, initial: true) { _, v in
         sees = !v || Know.readable
       }

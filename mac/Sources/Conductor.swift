@@ -115,6 +115,7 @@ final class Conductor: ObservableObject {
     trouble = "מתחבר…"
     knows = Prompt.kept()
     linked = Links.shared.card()
+    mice = Pointer.now
     b.open()
   }
 
@@ -342,6 +343,8 @@ final class Conductor: ObservableObject {
     let card = Links.shared.card()
     let tools = card == linked ? "" : "[the connected tools have changed. Now they are:\n\(card.isEmpty ? "none" : card)]\n"
     linked = card
+    let rule = Pointer.now == mice ? "" : "[the user changed the setting of the mouse. From now on: \(Pointer.now.rule)]\n"
+    mice = Pointer.now
     let steering = busy
     let cut = overlap
     let did = aside.isEmpty ? "" : "[done for the user since your last message, without you: \(aside.joined(separator: "; "))]\n"
@@ -358,7 +361,7 @@ final class Conductor: ObservableObject {
       let c = Hands.shared.context()
       DispatchQueue.main.async {
         self.brain?.say(
-          "\(new)\(tools)\(did)\(steering ? "[said while you are working]\n" : "")\(cut ? "[the user talked over your last answer and did not hear all of it; if it still matters, fold it into this answer]\n" : "")\(s)\n\n[\(c). \(crew.isEmpty ? "" : crew + ". ")\(how)]"
+          "\(new)\(tools)\(rule)\(did)\(steering ? "[said while you are working]\n" : "")\(cut ? "[the user talked over your last answer and did not hear all of it; if it still matters, fold it into this answer]\n" : "")\(s)\n\n[\(c). \(crew.isEmpty ? "" : crew + ". ")\(how)]"
         )
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Hands.shared.told() }
       }
@@ -590,10 +593,11 @@ final class Conductor: ObservableObject {
     mouth.ready()
     Shared.shared.sync()
   }
+  private var mice = Pointer.now  // the setting of the mouse this conversation knows of
   private var overlap = false, tried = Date.distantPast
   private func warmUp() {  // their Chrome and one helper are at hand before they are needed
     Crew.shared.ready()
-    if !Config.shared.inside || Chrome.shared.on || Date().timeIntervalSince(tried) < 600 { return }
+    if Chrome.shared.on || Date().timeIntervalSince(tried) < 600 { return }
     tried = Date()
     Task.detached(priority: .userInitiated) { do { try await Chrome.shared.open() } catch { log("chrome: \(error)") } }
   }

@@ -401,6 +401,9 @@ final class Paging {
     func str(_ k: String) -> String { (s[k] as? String) ?? (s[k] as? NSNumber)?.stringValue ?? "" }
     let op = str("do")
     if let d = g.dialog, op != "dialog" { throw Oops("the page asks: \"\(d.text.prefix(300))\". Answer with a dialog step") }
+    if Pointer.now.hides(op, front: front, lane: lane) {
+      throw Oops("the user chose to see the work on the screen: do this step with act, by its visible text")
+    }
     switch op {
     case "goto":
       guard let u = Self.address(str("url").isEmpty ? str("text") : str("url")), let sch = u.scheme?.lowercased(),

@@ -46,9 +46,7 @@ extension Checks {
     // tools by lane
     let main = Tools.list().compactMap { $0["name"] as? String }
     let help = Tools.list("w1").compactMap { $0["name"] as? String }
-    ok(
-      main.contains("act") && main.contains("delegate") && main.contains("page") == Config.shared.inside, "main tools: \(main.joined(separator: ","))"
-    )
+    ok(main.contains("act") && main.contains("delegate") && main.contains("page"), "main tools: \(main.joined(separator: ","))")
     ok(
       !help.contains("act") && !help.contains("look") && !help.contains("delegate") && !help.contains("release") && help.contains("shell"),
       "helper tools: \(help.joined(separator: ","))")

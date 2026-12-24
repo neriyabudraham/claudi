@@ -443,7 +443,7 @@ extension Hands {
           b = n
           box = n
         }  // the page rebuilt its field
-        if i == 0 {
+        if i == 0, Pointer.now != .never {
           let r = read(b).frame
           if !r.isNull, r.width > 0 {
             try click(CGPoint(x: r.midX, y: r.midY))
