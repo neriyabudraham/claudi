@@ -29,7 +29,7 @@ You need a Mac with Apple silicon and macOS 26 or later, and one of two: a Claud
 
 1. **[Download Claudi for the Mac](https://claudi.botomat.co.il/mac/Claudi.dmg)** and open the file. It is signed, and it passed Apple's scan for malicious software.
 2. Double-click Claudi. It offers to move itself to the Applications folder, or drag it there yourself.
-3. The first start has three steps: the connection to Claude, the permissions (microphone, accessibility to move the mouse and type, screen recording to see), and an account for those who want one. Then say "היי קלודי" (hey Claudi).
+3. The first start has three steps: the connection to Claude, the permissions (microphone, accessibility to move the mouse and type, screen recording to see), and an account for those who want one. Then say "היי קלודי" (hey Claudi). Full Disk Access is optional and is turned on from Claudi's settings, in the files card.
 
 The same file and its checksum are on the [releases page](https://github.com/neriyabudraham/claudi/releases/latest). A downloaded copy looks once a day whether there is a newer version. You can switch that off in the settings.
 

@@ -17,6 +17,20 @@ enum Perms {
       await MainActor.run { if !eyes { pane("ScreenCapture") } }
     }
   }
+  /// "Full Disk Access". macOS puts an app in that list only after it tried to open something protected, so trying is also how one asks. Nothing is read.
+  static var disk: Bool { reach([NSHomeDirectory() + "/Library/Safari", "/Library/Preferences/com.apple.TimeMachine.plist"]) }
+  static func reach(_ paths: [String]) -> Bool {
+    for p in paths {
+      let f = open(p, O_RDONLY)
+      if f >= 0 {
+        close(f)
+        return true
+      }
+      if errno == EPERM { return false }
+    }
+    return false
+  }
+  static func askDisk() { if !disk { pane("AllFiles") } }
   static func pane(_ p: String) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(p)")!) }
   static func newer() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Software-Update-Settings.extension")!) }
 }
@@ -32,6 +46,8 @@ struct SettingsView: View {
   @State private var mic = Perms.mic
   @State private var hands = Perms.hands
   @State private var eyes = Perms.eyes
+  @State private var disk = Perms.disk
+  @State private var asked = false  // the list of the disk is open in front of them
   @State private var deaf = Ears.deaf
   @State private var openai = ""
   @State private var anthropic = ""
@@ -77,6 +93,7 @@ struct SettingsView: View {
     hands = Perms.hands
     eyes = Perms.eyes
     deaf = Ears.deaf
+    if asked, !disk { disk = Perms.disk }
     if !sees, Know.readable {
       sees = true
       Task.detached(priority: .utility) { Know.learn() }
@@ -145,6 +162,7 @@ struct SettingsView: View {
       top
       UpdateView()
       if !ready { rights }
+      files
       claude
       AccountCard(page: $page)
       KnownCard(page: $page)
@@ -183,6 +201,19 @@ struct SettingsView: View {
         "לראות את המסך. ברשימה מדליקים את \(Place.name). ‏Claude היא אפליקציה אחרת. לא מופיע? מוסיפים בלחצן + מתוך \(Place.folder)"
           + (Place.inHome ? " שבתיקיית הבית." : "."), eyes
       ) { Perms.askEyes() }
+    }
+  }
+  private var files: some View {
+    Card(title: "גישה לקבצים") {
+      perm("גישה מלאה לכונן", "לקרוא ולסדר קבצים בכל המחשב, בלי שהמק יעצור על תיקיות מוגנות. לא חובה.", disk) {
+        asked = true
+        Perms.askDisk()
+      }
+      if asked, !disk {
+        Hint(
+          "ברשימה שנפתחה מדליקים את \(Place.name). אם המק מציע להפעיל מחדש, מאשרים. לא מופיע? מוסיפים בלחצן + מתוך \(Place.folder)"
+            + (Place.inHome ? " שבתיקיית הבית." : "."))
+      }
     }
   }
   private func perm(_ t: String, _ why: String, _ ok: Bool, _ go: @escaping () -> Void) -> some View {
@@ -312,8 +343,11 @@ struct SettingsView: View {
       }
       if !sees {
         HStack(alignment: .firstTextBaseline) {
-          Hint("המק עדיין חוסם את ההיסטוריה. כדי לאפשר, פותחים את ההגדרה ומדליקים שם את \(Place.name).")
-          Button("פתיחת ההגדרה") { Perms.pane("AllFiles") }
+          Hint("המק עדיין חוסם את ההיסטוריה. כדי לאפשר, נותנים ל-\(Place.name) גישה מלאה לכונן.")
+          Button("פתיחת ההגדרה") {
+            asked = true
+            Perms.askDisk()
+          }
         }
       }
       if own { Toggle("להפעיל אותי מרחוק, מהטלפון וממערכות אחרות", isOn: $c.remote) }

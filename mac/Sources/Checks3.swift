@@ -39,6 +39,14 @@ extension Checks {
     for s in [
       "תעדכן את הלקוח שהכול מוכן", "תעדכן את המחיר באתר", "יש עדכון ממיכל?", "תעדכן אותי מה קורה", "תעדכן את הגרסה של האתר", "יש גרסה חדשה של כרום?",
     ] { ok(name(s, true) == "-", "not about himself: \(s) → \(name(s, true))") }
+    for s in ["תפתח גישה מלאה לכונן", "גישה מלאה לכונן", "איך נותנים לך גישה מלאה לכונן?"] {
+      ok(name(s, true) == "opened the list of full disk access", "the disk: \(s) → \(name(s, true))")
+    }
+    ok(name("תן ליוסי גישה מלאה לכונן המשותף", true) == "-", "somebody else's disk is not this")
+    ok(
+      Hands.barred("ls: /x: Operation not permitted") && !Hands.barred("ls: /x: No such file or directory"),
+      "a closed folder is told apart from a missing one")
+    ok(Perms.reach(["/no/such/place", "/etc/hosts"]) && !Perms.reach(["/no/such/place"]), "the look at the disk skips what is not there")
     let t0 = Date()
     for _ in 0..<200 { _ = Quick.match("תבדוק בבקשה מה קורה עם ההזמנות של אתמול ותגיד לי", quiet: true) }
     let ms = Date().timeIntervalSince(t0) * 5

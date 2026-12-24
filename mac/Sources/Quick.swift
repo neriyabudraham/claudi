@@ -10,7 +10,7 @@ struct Quick {
   static func match(_ raw: String, quiet: Bool = Config.shared.quiet) -> Quick? {
     let s = norm(raw)
     guard !s.isEmpty, s.count < 60 else { return nil }
-    return voice(s, quiet) ?? keys(s) ?? sound(s) ?? answers(s) ?? version(s) ?? open(s)
+    return voice(s, quiet) ?? keys(s) ?? sound(s) ?? answers(s) ?? version(s) ?? disk(s) ?? open(s)
   }
 
   // Only the words that matter: no punctuation, no vowel marks, no "קלודי", no politeness.
@@ -220,6 +220,19 @@ struct Quick {
       return Quick(name: "looked for a newer version of himself") { await Update.shared.asked(go: false) }
     }
     return nil
+  }
+  private static func disk(_ s: String) -> Quick? {
+    guard
+      m(
+        s,
+        "(?:(?:תפתח|תבקש|תן לי לתת לך|אני רוצה לתת לך|איך (?:אני )?(?:נותן|נותנים|לתת) לך|תקבל)(?: לי)? )?(?:את )?(?:ה)?גישה (?:ה)?מלאה (?:לכונן|לדיסק|לקבצים|למחשב)(?: שלי)?"
+      )
+    else { return nil }
+    return Quick(name: "opened the list of full disk access") {
+      if Perms.disk { return "כבר יש לי גישה מלאה לכונן." }
+      await MainActor.run { Perms.askDisk() }
+      return "פתחתי את הרשימה. מדליקים שם את \(Place.name), ואם המק מציע להפעיל אותי מחדש, מאשרים."
+    }
   }
   private static func answers(_ s: String) -> Quick? {
     let he = Locale(identifier: "he_IL")

@@ -34,6 +34,7 @@ extension Hands {
     for x in all.reversed() { kill(x, SIGTERM) }
     DispatchQueue.global().asyncAfter(deadline: .now() + 1) { for x in all where kill(x, 0) == 0 { kill(x, SIGKILL) } }
   }
+  static func barred(_ out: String) -> Bool { out.range(of: "operation not permitted", options: .caseInsensitive) != nil }
   /// The macOS permission window that waits for them right now, if there is one.
   func asking() -> String? {
     guard let r = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.UserNotificationCenter").first else { return nil }
@@ -158,6 +159,10 @@ extension Hands {
     if !end.isEmpty {
       log("shell: \(end.prefix(24))")
       return ToolOut(text: end + "\n" + t, isError: !end.hasPrefix("still"))
+    }
+    if Self.barred(t), !Perms.disk {
+      t +=
+        "\n(Claudi has no Full Disk Access, and for a protected folder that is the reason. If the task needs it, say so in one sentence: the settings of Claudi, «גישה מלאה לכונן», or just say ״תפתח גישה מלאה לכונן״. Do not try to get around it.)"
     }
     return ToolOut(text: "exit \(p.terminationStatus)\n" + t, isError: p.terminationStatus != 0)
   }
