@@ -1,14 +1,14 @@
-// Mouth: optional (voice "off" is the default). Speaks sentence by sentence while Claude is still writing; the next sentence is fetched while the current one plays.
+// Mouth: optional (voice "off" is the default). Speaks sentence by sentence while Claude is still writing; the next sentence is fetched while the current one plays. The natural voice comes from Voice.swift, how fast it is played is decided here.
 import AVFoundation
 import CryptoKit
 
 final class Mouth: NSObject, AVSpeechSynthesizerDelegate {
   var onFirst: (() -> Void)?
   var volume: Float = 1 { didSet { engine.mainMixerNode.outputVolume = volume } }
-  var onSpeaking: ((Bool) -> Void)?, onLevel: ((Float) -> Void)?
+  var onSpeaking: ((Bool) -> Void)?, onLevel: ((Float) -> Void)?, onSad: ((String?) -> Void)?  // why the natural voice does not answer
   private(set) var recent: [String] = []  // what was said lately, to recognise our own echo
   private(set) var speaking = false { didSet { if speaking != oldValue { onSpeaking?(speaking) } } }
-  private let engine = AVAudioEngine(), player = AVAudioPlayerNode()
+  private let engine = AVAudioEngine(), player = AVAudioPlayerNode(), pace = AVAudioUnitTimePitch()
   private let fmt = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24000, channels: 1, interleaved: false)!
   private let apple = AVSpeechSynthesizer()
   private var fresh = false, opening = true
@@ -19,8 +19,11 @@ final class Mouth: NSObject, AVSpeechSynthesizerDelegate {
     super.init()
     apple.delegate = self
     try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
-    _ = caught { self.engine.attach(self.player) }
-    NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in  // headphones in/out: go on from where it was
+    _ = caught {
+      self.engine.attach(self.player)
+      self.engine.attach(self.pace)
+    }
+    _ = Ears.changed(engine) { [weak self] _ in  // headphones in/out: go on from where it was
       guard let self, self.pending > 0 || !Config.shared.quiet else { return }
       if !self.live() { _ = caught { self.player.stop() } }
     }
@@ -55,9 +58,17 @@ final class Mouth: NSObject, AVSpeechSynthesizerDelegate {
     say(b)
     opening = true
   }
-  func say(_ raw: String) {
+  func say(_ raw: String, trying: Bool = false) {
     let t = raw.replacingOccurrences(of: "[*_`#]", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
     guard !Config.shared.quiet, t.contains(where: { $0.isLetter || $0.isNumber }) else { return }
+    if t.count > 600 {
+      let e = t.index(t.startIndex, offsetBy: 600)
+      let head = t[t.index(after: t.startIndex)..<e]
+      let cut = head.lastIndex(of: ",") ?? head.lastIndex(of: " ") ?? e
+      say(String(t[..<cut]))
+      say(String(t[cut...]))
+      return
+    }
     recent.append(t)
     if recent.count > 12 { recent.removeFirst() }
     if pending == 0 { fresh = true }
@@ -67,42 +78,50 @@ final class Mouth: NSObject, AVSpeechSynthesizerDelegate {
     let g = gen
     let prev = order.last
     if Config.shared.voice == "system" || Config.secret("openai").isEmpty {
-      let u = AVSpeechUtterance(string: t)
-      u.voice = AVSpeechSynthesisVoice(language: "he-IL")
-      u.volume = volume
-      u.rate = 0.52
-      apple.speak(u)
+      plain(t)
       return
     }
-    let sound = Task.detached(priority: .userInitiated) { try await self.fetch(t) }
+    let sound = Task.detached(priority: .userInitiated) {
+      if trying { await Voice.shared.forgive() }
+      return try await self.fetch(t, really: trying)
+    }
     order.append(
       Task { @MainActor in
         _ = await prev?.value
+        var heard = false  // a sentence that broke in the middle is not said again from its start: it is in the bubble
         do {
           for try await b in try await sound.value {
             if g != self.gen { return }
+            heard = true
             self.play(b)
           }
         } catch {
           log("voice: \(error.localizedDescription)")
-          if g == self.gen { self.fallback(t) }
-          return
+          if g != self.gen { return }
+          if !heard {
+            self.plain(t)
+            return
+          }
         }
         if g == self.gen { self.mark(g) }
       })
     if order.count > 20 { order.removeFirst(10) }
   }
-  private func fallback(_ t: String) {
+  private func plain(_ t: String) {
     let u = AVSpeechUtterance(string: t)
     u.voice = AVSpeechSynthesisVoice(language: "he-IL")
     u.volume = volume
+    u.rate = Self.rate(Config.shared.speed)
     apple.speak(u)
-  }
+  }  // the voice of the Mac itself
+  static func rate(_ s: Double) -> Float { Float(min(1, max(0.1, 0.5 + (s - 1) * (s < 1 ? 0.85 : 0.17)))) }  // measured with the Hebrew voice: between 0.46 and 0.5 it does not slow down at all, 0.33 is four fifths of the speed
   private func play(_ b: AVAudioPCMBuffer) {
     if fresh {
       fresh = false
       onFirst?()
     }
+    let r = Float(Config.shared.speed)
+    if pace.rate != r { pace.rate = r }
     let g = gen
     var s: Float = 0
     if let c = b.floatChannelData?[0] { for i in stride(from: 0, to: Int(b.frameLength), by: 4) { s += c[i] * c[i] } }
@@ -116,7 +135,10 @@ final class Mouth: NSObject, AVSpeechSynthesizerDelegate {
   private func live() -> Bool {  // a device that disappears costs a sentence, not the whole app
     if let e = caught({
       if self.engine.outputConnectionPoints(for: self.player, outputBus: 0).isEmpty {
-        self.engine.connect(self.player, to: self.engine.mainMixerNode, format: self.fmt)
+        self.engine.connect(self.player, to: self.pace, format: self.fmt)
+      }
+      if self.engine.outputConnectionPoints(for: self.pace, outputBus: 0).isEmpty {
+        self.engine.connect(self.pace, to: self.engine.mainMixerNode, format: self.fmt)
       }
       if !self.engine.isRunning { try? self.engine.start() }
       if self.engine.isRunning, !self.player.isPlaying { self.player.play() }
@@ -152,52 +174,52 @@ final class Mouth: NSObject, AVSpeechSynthesizerDelegate {
     onLevel?(0)
   }
 
-  private func fetch(_ t: String) async throws -> AsyncThrowingStream<AVAudioPCMBuffer, Error> {
+  private func fetch(_ t: String, really: Bool = false) async throws -> AsyncThrowingStream<AVAudioPCMBuffer, Error> {
     let c = Config.shared
-    let key = SHA256.hash(data: Data("\(c.voice)|\(c.speed)|\(t)".utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+    let key = SHA256.hash(data: Data("\(Voice.model)|\(c.voice)|\(t)".utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
     let file = cache.appendingPathComponent(key)
     let short = t.count < 28
-    if short, let d = try? Data(contentsOf: file) {
+    if short, !really, let d = try? Data(contentsOf: file) {
       return AsyncThrowingStream { k in
         if let b = self.pcm(d) { k.yield(b) }
         k.finish()
       }
     }
-    var r = URLRequest(url: URL(string: "https://api.openai.com/v1/audio/speech")!)
-    r.httpMethod = "POST"
-    r.timeoutInterval = 12
-    r.setValue("Bearer " + Config.secret("openai"), forHTTPHeaderField: "Authorization")
-    r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    r.httpBody = try JSONSerialization.data(withJSONObject: [
-      "model": "gpt-4o-mini-tts", "voice": c.voice, "input": t, "response_format": "pcm", "speed": c.speed,
-      "instructions": "Native Israeli Hebrew, warm, lively and quick, like a sharp friend sitting next to you. Natural pace, no drama.",
-    ])
-    let (bytes, resp) = try await URLSession.shared.bytes(for: r)
-    guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw NSError(domain: "voice", code: (resp as? HTTPURLResponse)?.statusCode ?? 0) }
+    let sound = await Voice.shared.say(t, voice: c.voice, key: Config.secret("openai"))
     return AsyncThrowingStream { k in
-      Task.detached {
+      let job = Task.detached {
         do {
           var d = Data()
           var all = Data()
-          d.reserveCapacity(9600)
-          for try await x in bytes {
-            d.append(x)
-            if d.count >= 4800 {
-              if let b = self.pcm(d) { k.yield(b) }
-              if short { all.append(d) }
-              d.removeAll(keepingCapacity: true)
+          var first = true
+          for try await x in sound {
+            if first {
+              first = false
+              await self.sad(nil)
             }
+            d.append(x)
+            let n = d.count & ~1
+            if n < 4800 { continue }
+            let part = Data(d.prefix(n))
+            d = Data(d.dropFirst(n))
+            if short { all.append(part) }
+            if let b = self.pcm(part) { k.yield(b) }
           }
           if let b = self.pcm(d) { k.yield(b) }
-          if short {
+          if short, !Task.isCancelled {
             all.append(d)
             try? all.write(to: file)
           }
           k.finish()
-        } catch { k.finish(throwing: error) }
+        } catch {
+          await self.sad((error as? Voice.Sad)?.code ?? "closed")
+          k.finish(throwing: error)
+        }
       }
+      k.onTermination = { _ in job.cancel() }
     }
   }
+  @MainActor private func sad(_ code: String?) { if code != "left" { onSad?(code.map(Voice.word)) } }
   private func pcm(_ d: Data) -> AVAudioPCMBuffer? {
     let n = d.count / 2
     guard n > 0, let b = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(n)) else { return nil }
@@ -209,8 +231,16 @@ final class Mouth: NSObject, AVSpeechSynthesizerDelegate {
     }
     return b
   }
+  private var natural: Bool { !Config.shared.quiet && Config.shared.voice != "system" && !Config.secret("openai").isEmpty }
+  func ready() {
+    if natural {
+      let v = Config.shared.voice
+      let k = Config.secret("openai")
+      Task { await Voice.shared.warm(voice: v, key: k) }
+    }
+  }  // somebody starts to talk: the line is up before the first answer
   func warm() {
-    guard !Config.shared.quiet, Config.shared.voice != "system", !Config.secret("openai").isEmpty else { return }  // instant answers for the most common words
+    guard natural else { return }  // instant answers for the most common words
     for t in ["כן?", "אני כאן.", "עצרתי."] { Task.detached { if let s = try? await self.fetch(t) { for try await _ in s {} } } }
   }
 }

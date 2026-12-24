@@ -1,0 +1,3 @@
+/* The name people see on a Mac in Hebrew. The file itself is always called Claudi.app. */
+CFBundleDisplayName = "קלודי";
+CFBundleName = "קלודי";

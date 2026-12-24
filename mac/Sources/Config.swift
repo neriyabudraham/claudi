@@ -118,17 +118,20 @@ final class Config: ObservableObject {
     _ = SecRandomCopyBytes(kSecRandomDefault, 24, &b)
     return b.map { String(format: "%02x", $0) }.joined()
   }
-  private static var cache: [String: String] = [:]
+  private static var cache: [String: String] = [:], dark: Set<String> = [], gate = NSRecursiveLock()  // the keys are also asked for away from the main thread
   static func secret(_ k: String) -> String {
+    gate.lock()
+    defer { gate.unlock() }
     if let c = cache[k] { return c }
     var out: AnyObject?
     let q: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "co.botomat.claudi", kSecAttrAccount: k, kSecReturnData: true]
     let st = SecItemCopyMatching(q as CFDictionary, &out)
     let v = st == errSecSuccess ? String(decoding: (out as? Data) ?? Data(), as: UTF8.self) : ""
     if st != errSecSuccess, st != errSecItemNotFound {
-      log("keychain: cannot read \(k) (\(st))")
-      unreadable.insert(k)
-    }  // locked is not missing: never replace it
+      if dark.insert(k).inserted { log("keychain: cannot read \(k) (\(st))") }
+      return ""
+    }  // locked is not missing: it is asked again next time, and never replaced
+    dark.remove(k)
     cache[k] = v
     return v
   }
@@ -136,9 +139,11 @@ final class Config: ObservableObject {
     SecItemCopyMatching([kSecClass: kSecClassGenericPassword, kSecAttrService: "co.botomat.claudi", kSecAttrAccount: k] as CFDictionary, nil)
       == errSecSuccess
   }  // looks without reading: a key of an earlier build may be replaced, not read
-  private(set) static var unreadable: Set<String> = []
+  static var unreadable: Set<String> { gate.withLock { dark } }
   @discardableResult static func setSecret(_ k: String, _ v: String) -> Bool {
     let q: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "co.botomat.claudi", kSecAttrAccount: k]
+    gate.lock()
+    defer { gate.unlock() }
     cache[k] = v
     if v.isEmpty {
       SecItemDelete(q as CFDictionary)
@@ -148,7 +153,7 @@ final class Config: ObservableObject {
     var a = q
     a[kSecValueData] = Data(v.utf8)
     let st = SecItemAdd(a as CFDictionary, nil)  // a new item belongs to this build, so macOS does not ask for a password
-    if st == errSecSuccess { unreadable.remove(k) } else { log("keychain: cannot save \(k) (\(st))") }
+    if st == errSecSuccess { dark.remove(k) } else { log("keychain: cannot save \(k) (\(st))") }
     return st == errSecSuccess
   }
 }

@@ -9,7 +9,12 @@ final class Ears {
   var onLevel: ((Float) -> Void)?
   var onState: ((String?) -> Void)?  // nil = fine, otherwise what is wrong
   private(set) var quietFor: Double = 99  // seconds since the last voiced frame
-  private var engine = AVAudioEngine()
+  private var engine = AVAudioEngine() {
+    didSet {
+      let old = oldValue
+      DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) { withExtendedLifetime(old) {} }
+    }
+  }  // closing an engine can wait for the sound system, so never on the main thread
   private var analyzer: SpeechAnalyzer?, feed: AsyncStream<AnalyzerInput>.Continuation?
   private var conv: AVAudioConverter?, fmt: AVAudioFormat?
   private let q = DispatchQueue(label: "ears")
@@ -25,22 +30,63 @@ final class Ears {
     (IOPSGetProvidingPowerSourceType(IOPSCopyPowerSourcesInfo()?.takeRetainedValue())?.takeUnretainedValue() as String?) == kIOPSBatteryPowerValue
   }
 
+  /// Whether this Mac can hear Hebrew is asked of the Mac itself, with the very recognizer Claudi uses. macOS 26 can't, macOS 27 can, but not on every Mac. Without it Claudi reads instead of listening, and says so.
+  static var deaf = false
+  static var old = !ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0))
+  static var why: String { old ? "קלודי שומע עברית מ-macOS 27. כאן כותבים לו." : "המק הזה לא מזהה דיבור בעברית. כאן כותבים לקלודי." }
+  static func recognizer() -> DictationTranscriber {
+    DictationTranscriber(
+      locale: Locale(identifier: "he_IL"), contentHints: [], transcriptionOptions: [.punctuation],
+      reportingOptions: [.volatileResults, .frequentFinalization], attributeOptions: [.audioTimeRange])
+  }
+  private static var checked = false
+  static func knows(_ all: [Locale]) -> Bool { all.isEmpty || all.contains { ["he", "iw"].contains($0.language.languageCode?.identifier ?? "") } }  // an empty list is no answer
+  @MainActor @discardableResult static func check() async -> Bool {
+    let was = deaf
+    if old {
+      if !checked {
+        deaf = !knows(await DictationTranscriber.supportedLocales)
+        checked = true
+      }
+    } else {
+      var s = await AssetInventory.status(forModules: [recognizer()])
+      for _ in 0..<2 where s == .unsupported {
+        try? await Task.sleep(for: .seconds(1))
+        s = await AssetInventory.status(forModules: [recognizer()])
+      }  // right after login the answer can still be wrong
+      deaf = s == .unsupported
+    }
+    if deaf != was { log(deaf ? "this Mac has no Hebrew dictation" : "this Mac has Hebrew dictation after all") }
+    return !deaf
+  }
   func start(_ n: Int = 1) async {
+    while !(await Self.check()) {
+      onState?(Self.why)
+      if Self.old { return }
+      running = true
+      try? await Task.sleep(for: .seconds(60))
+      if !running { return }
+    }  // where macOS does know Hebrew, a no may pass: ask again every minute
     guard await AVCaptureDevice.requestAccess(for: .audio) else {
       onState?("אין הרשאת מיקרופון")
       return
     }
     running = true
     await MainActor.run { watchOver() }
+    var hears = false
     do {
       try await openRecognizer()
+      hears = true
       try await MainActor.run { try openMic() }
       broken = false
       onState?(nil)
       log("ears open")
     } catch {
-      log("ears: \(error)")
-      onState?("המיקרופון לא נפתח: \(error.localizedDescription)")
+      log("\(hears ? "microphone" : "recognizer"): \(error)")
+      onState?(
+        hears
+          ? "המיקרופון לא נפתח: \(error.localizedDescription)"
+          : "זיהוי הדיבור בעברית עוד לא מוכן. קלודי מנסה שוב, ובינתיים אפשר לכתוב לו. \(error.localizedDescription)")
       try? await Task.sleep(for: .seconds(min(60, 3 * n)))
       if running { await start(n + 1) }
     }
@@ -56,11 +102,18 @@ final class Ears {
   }
 
   // A microphone can fall silent without a word: headphones that take seconds to connect, a Mac that slept. Sound arrives tens of times a second, so when none does it is opened again until it works.
+  // An engine tells of a change from its own queue, and waits until every listener is done. A listener that waits for the main thread, while the main thread is closing that engine, holds both forever. So the news is only passed on, and nobody waits.
+  static func changed(_ e: AVAudioEngine? = nil, _ then: @escaping (ObjectIdentifier?) -> Void) -> NSObjectProtocol {
+    NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: e, queue: nil) { n in
+      let id = (n.object as AnyObject?).map { ObjectIdentifier($0) }
+      DispatchQueue.main.async { then(id) }
+    }
+  }
   private func watchOver() {
     guard watch == nil else { return }
-    watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] n in
-      guard let self, self.running, (n.object as? AVAudioEngine) === self.engine else { return }
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.mend() }  // headphones in/out
+    watch = Self.changed { [weak self] e in  // headphones in/out
+      guard let self, self.running, e == ObjectIdentifier(self.engine) else { return }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.mend() }
     }
     _ = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
       DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
@@ -150,9 +203,7 @@ final class Ears {
 
   private func openRecognizer() async throws {
     feed?.finish()
-    let t = DictationTranscriber(
-      locale: Locale(identifier: "he_IL"), contentHints: [], transcriptionOptions: [.punctuation],
-      reportingOptions: [.volatileResults, .frequentFinalization], attributeOptions: [.audioTimeRange])
+    let t = Self.recognizer()
     if let r = try await AssetInventory.assetInstallationRequest(supporting: [t]) {
       onState?("מוריד את מודל העברית…")
       try await r.downloadAndInstall()

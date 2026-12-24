@@ -32,6 +32,8 @@ final class CodeBrain: Brain {
   private var pipe: LinePipe?, busy = 0, up = false, closed = false, tries = 0, warming = false, lost = 0, load = 0, tidy = false, broke = false,
     waiting: [String] = []
   private(set) var packing = false
+  private var kind = "", until: Date?, sad = false
+  private(set) var hands = ""  // what came with a failed answer, when a used-up quota is back, and whether the last answer failed
   init(_ ev: BrainEvents, _ seat: Seat = .main, _ make: @escaping () -> LinePipe) {
     self.ev = ev
     self.seat = seat
@@ -43,8 +45,9 @@ final class CodeBrain: Brain {
   static func args(hands: String, seat: Seat) -> [String] {  // hands = a private file. Never the key itself: `ps` shows arguments to everyone on the machine
     [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--model", seat.model,
-      "--effort", seat.effort, "--tools", "WebSearch", "--strict-mcp-config", "--mcp-config", hands, "--allowedTools", "mcp__mac,WebSearch",
-      "--setting-sources", "", "--no-session-persistence", "--system-prompt", seat.system,
+      "--fallback-model", seat.model.contains("sonnet") ? "claude-haiku-5-5" : "claude-sonnet-5-6", "--effort", seat.effort, "--tools", "WebSearch",
+      "--strict-mcp-config", "--mcp-config", hands, "--allowedTools", "mcp__mac,WebSearch", "--setting-sources", "", "--no-session-persistence",
+      "--system-prompt", seat.system,
     ]
   }
   func open() {
@@ -55,6 +58,8 @@ final class CodeBrain: Brain {
     packing = false
     tidy = false
     load = 0
+    kind = ""
+    sad = false
     if !seat.helper {
       Hands.shared.screen.whole = false
       Hands.shared.screen.forget(all: true)
@@ -79,12 +84,12 @@ final class CodeBrain: Brain {
         self.pipe = nil
         self.up = false
         self.warming = false
+        self.ev.state(why)
         if self.busy > 0 {
           self.busy = 0
           self.waiting = []
           self.ev.done()
         }
-        self.ev.state(why)
         self.tries += 1
         DispatchQueue.main.asyncAfter(deadline: .now() + min(20, 0.6 * pow(1.7, Double(self.tries)))) {
           if !self.closed, self.pipe == nil { self.open() }
@@ -100,6 +105,10 @@ final class CodeBrain: Brain {
   }
   func say(_ t: String) {
     busy += 1
+    if sad {
+      sad = false
+      ev.state(nil)
+    }  // a new question gets a new chance
     guard let pipe, up, !warming else {
       waiting.append(t)
       return
@@ -173,7 +182,20 @@ final class CodeBrain: Brain {
       if !["init", "status", "thinking_tokens"].contains(k) {
         log("brain \(k) \(j["attempt"] ?? "") \(j["error_status"] ?? "") \(String(describing: j["error"] ?? "").prefix(80))")
       }  // retries, limits
+      if k == "init" {
+        hands = (j["mcp_servers"] as? [[String: Any]] ?? []).compactMap { $0["status"] as? String }.joined(separator: " ")
+        if hands != "connected" { log("brain hands: \(hands.isEmpty ? "none" : hands)") }
+      }
+      if k == "api_retry", !warming, !seat.helper, (j["attempt"] as? Int ?? 0) > 1 {
+        Conductor.note(Why.again(j["error"] as? String ?? "", j["error_status"] as? Int ?? 0))
+      }
     case "claudi": if j["ready"] != nil { ready() }
+    case "assistant": if let k = j["error"] as? String { kind = k }
+    case "rate_limit_event":
+      let i = j["rate_limit_info"] as? [String: Any] ?? [:]
+      if i["status"] as? String == "rejected", let n = (i["resetsAt"] as? NSNumber)?.doubleValue {
+        until = Date(timeIntervalSince1970: n > 1e11 ? n / 1000 : n)
+      }
     case "stream_event":
       if warming { return }
       let e = j["event"] as? [String: Any] ?? [:]
@@ -214,15 +236,20 @@ final class CodeBrain: Brain {
       if j["is_error"] as? Bool != true { tries = 0 }
       if j["is_error"] as? Bool == true {
         let r = (j["result"] as? String) ?? ""
-        if !r.isEmpty { log("brain error: \(r.prefix(300))") }
-        if r.contains("authenticate") || r.contains("log in") || r.contains("/login") {
-          ev.state("קלוד לא מחובר לחשבון")
-        } else if !r.isEmpty {
-          ev.state("קלוד החזיר שגיאה")
+        let code = j["api_error_status"] as? Int ?? 0
+        if !r.isEmpty || !kind.isEmpty {
+          log("brain error: \(kind) \(code) \(r.prefix(300))")
+          sad = true
+          ev.state(Why.of(r, kind: kind, status: code, until: until))
+        }  // his own stop has neither
+      } else {
+        if sad {
+          sad = false
+          ev.state(nil)
         }
-      } else if warm {
-        log("brain warm")
+        if warm { log("brain warm") }
       }
+      kind = ""
       if warm {
         drain()
       } else {
@@ -277,11 +304,7 @@ final class ProcessPipe: LinePipe {
         + (seat.helper ? [] : ["-o", "ExitOnForwardFailure=yes", "-R", "127.0.0.1:\(port):127.0.0.1:\(port)"])
         + (hp.count > 1 ? ["-p", String(hp[1])] : []) + [String(hp[0]), there]
     } else {
-      guard
-        let bin = ["\(NSHomeDirectory())/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"].first(where: {
-          FileManager.default.isExecutableFile(atPath: $0)
-        })
-      else {
+      guard let bin = Cli.path else {
         onClose?("קלוד קוד לא מותקן")
         return
       }
@@ -368,7 +391,7 @@ final class ApiBrain: Brain {
       do { try await loop() } catch {
         if !Task.isCancelled, !(error is CancellationError) {
           log("api: \(error)")
-          ev.state("אין תשובה מקלוד")
+          ev.state(Why.of(error))
         }
       }
       repair()
@@ -433,7 +456,7 @@ final class ApiBrain: Brain {
       if code != 200 {
         var b = ""
         for try await l in bytes.lines { b += l }
-        throw NSError(domain: "api", code: code, userInfo: [NSLocalizedDescriptionKey: String(b.prefix(300))])
+        throw NSError(domain: "api", code: code, userInfo: [NSLocalizedDescriptionKey: String(b.prefix(2000))])
       }
       var blocks: [[String: Any]] = []
       var raw = ""

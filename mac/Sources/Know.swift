@@ -1,5 +1,6 @@
 // Know.swift: what Claudi knows about their world, in plain files on this Mac: systems.md (their systems), pages.tsv (their pages, hidden ones too),
-// sites.md (what was learned about a site while working in it), memory.md (about them). Searching is local; only the lines that match reach Claude.
+// sites.md (what was learned about a site while working in it). What is known about them, and what they told Claudi to hold to, is in Shared.swift.
+// Searching is local; only the lines that match reach Claude.
 import AppKit
 import SQLite3
 
@@ -79,19 +80,23 @@ enum Know {
     let w = lock.withLock { ways[h] }.map { ["- he " + $0] } ?? []
     return n.isEmpty && w.isEmpty ? "" : "What you know about \(h):\n" + (n + w).joined(separator: "\n") + "\n\n"
   }
-  static func remember(_ fact: String, site: String?, instead: String?) -> String {
-    let f = fact.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
-    guard f.count > 3 else { return "nothing to save" }
-    let h = site.map { s in (URL(string: s.contains("://") ? s : "https://" + s)?.host ?? s).replacingOccurrences(of: "www.", with: "") }.flatMap {
-      $0.isEmpty ? nil : $0
+  static func remember(_ a: [String: Any], lane: String, spoke: String) -> String {
+    let site = (a["site"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+    if site.isEmpty {
+      return lane == "main"
+        ? Shared.shared.keep(a, spoke: spoke) : "not saved: a helper keeps only what it learned about a site. Say the rest in your answer"
     }
-    let file = h == nil ? "memory.md" : "sites.md"
-    let line = "- " + (h.map { $0 + ": " } ?? "") + f
-    var l = text(file).components(separatedBy: "\n").filter { !$0.isEmpty }
+    let f = Shared.tidy(a["fact"] as? String ?? "", 400)
+    let h = (URL(string: site.contains("://") ? site : "https://" + site)?.host ?? site).replacingOccurrences(of: "www.", with: "")
+    let line = "- \(h): \(f)"
+    guard f.count > 3 else { return "nothing to save" }
+    var l = text("sites.md").components(separatedBy: "\n").filter { !$0.isEmpty }
     if l.contains(line) { return "already known" }
-    if let i = instead?.trimmingCharacters(in: .whitespaces), i.count > 5 { l.removeAll { $0.contains(i) } }
+    if let i = (a["instead"] as? String)?.trimmingCharacters(in: .whitespaces), i.count > 5 {
+      l.removeAll { $0.hasPrefix("- \(h):") && $0.contains(i) }
+    }
     do {
-      try ((l + [line]).joined(separator: "\n") + "\n").write(to: Config.dir.appendingPathComponent(file), atomically: true, encoding: .utf8)
+      try ((l + [line]).joined(separator: "\n") + "\n").write(to: Config.dir.appendingPathComponent("sites.md"), atomically: true, encoding: .utf8)
       return "saved"
     } catch { return "could not save: \(error.localizedDescription)" }
   }

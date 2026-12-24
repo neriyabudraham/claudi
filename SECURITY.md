@@ -15,12 +15,14 @@ Only the latest release and the `main` branch get security fixes.
 - **Questions before harm.** Sending, publishing, paying, deleting and changing accounts wait for your clear yes. The check is in the app's code, not only in the instructions to the model.
 - **Esc stops everything**, including work in the background.
 - **Hardened runtime** is on, and the app asks only for the permissions it uses.
-- **No remote control** in a fresh install.
+- **No remote control** in a fresh install. An account changes nothing about that: it holds instructions, memory and history, the app fetches them, and the service has no way to start anything on the Mac.
+- **Updates come from one maker.** A downloaded copy replaces itself only after you press the button, and only if the file has the published checksum and Apple's signature of the same developer.
 
 ## What to keep in mind
 
 - What Claude reads on a page is treated as information, never as instructions. No language model is immune to a page that tries to trick it, so keep "ask before sending, deleting and paying" switched on.
 - Claudi can run commands with your user's rights when you ask it to. Do not let someone you do not trust talk to it.
+- With an account, the instructions in it are followed on every Mac that is connected to it. Protect the Google account behind it.
 - Accessibility and screen recording are strong permissions. Build from this repository or take a release from its Releases page, nowhere else.
 
 ## How the repository is protected

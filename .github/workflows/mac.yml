@@ -1,7 +1,8 @@
 name: Mac app
 on:
   push:
-    branches: [main]
+    branches: [main, 'try/**']
+    paths: ['mac/**', .github/workflows/mac.yml]
   pull_request:
 permissions:
   contents: read
@@ -10,7 +11,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-26
+    name: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26, xcode-27] # the second one is macOS 27, where the Mac knows Hebrew speech
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 25
     defaults:
       run:
@@ -21,7 +27,29 @@ jobs:
           persist-credentials: false
       - name: Build, install and open
         run: ./build.sh install
+      - name: Pack
+        run: ditto -c -k --norsrc --keepParent out/Claudi.app out/Claudi-unsigned.zip && shasum -a 256 out/Claudi-unsigned.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Claudi-unsigned${{ matrix.mac == 'xcode-27' && '-27' || '' }} # the one people get is made on macOS 26
+          path: mac/out/Claudi-unsigned.zip
+          retention-days: 5
+          if-no-files-found: error
       - name: It is running
-        run: sleep 12; pgrep -x Claudi; pkill -x Claudi
+        run: sleep 12; pgrep -x Claudi; mkdir -p out/pictures; (screencapture -x out/pictures/screen.png &); sleep 5; pkill -x Claudi
       - name: Checks
         run: out/Claudi.app/Contents/MacOS/Claudi --check
+      - name: Pictures
+        if: always()
+        run: mkdir -p out/pictures && out/Claudi.app/Contents/MacOS/Claudi --render out/pictures --settings --fine
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures${{ matrix.mac == 'xcode-27' && '-27' || '' }}
+          path: mac/out/pictures
+          retention-days: 5
+      - name: Claude Code on a clean Mac
+        run: |
+          node release/mind.mjs 47990 > out/mind.log 2>&1 &
+          CLAUDI_MIND=http://127.0.0.1:47990 out/Claudi.app/Contents/MacOS/Claudi --outside && R=0 || R=1
+          cat out/mind.log; exit $R

@@ -13,7 +13,7 @@ clang -c -fobjc-arc -O2 -target $target Sources/Catch.m -o out/catch.o
 swiftc -O -wmo -num-threads "$(sysctl -n hw.ncpu)" -swift-version 5 -target $target -import-objc-header Sources/Catch.h Sources/*.swift out/catch.o -o "$app/Contents/MacOS/Claudi" 2> out/build.err \
   || { grep -E "error:" out/build.err | sort -u | head -40; exit 1; }
 cp Info.plist "$app/Contents/"
-cp Resources/* "$app/Contents/Resources/"
+cp -R Resources/. "$app/Contents/Resources/"
 codesign --force --options runtime --entitlements ent.plist --sign "${CLAUDI_SIGN:--}" "$app"
 codesign --verify --strict "$app"
 echo "built $PWD/$app"

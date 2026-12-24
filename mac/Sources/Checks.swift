@@ -221,6 +221,93 @@ enum Checks {
     feed(fine)
     ok(ends == e0 + 1, "packing: his answer does")
     b.close()
+    // no answer: the reason in words, at once, and gone when it works again
+    do {
+      let wire = Wire()
+      var now: String?
+      var ends = 0
+      let b = CodeBrain(BrainEvents(text: { _ in }, tool: { _ in }, done: { ends += 1 }, alive: {}, state: { now = $0 })) { wire }
+      func feed(_ o: [String: Any]) {
+        wire.onLine?(json(o))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+      }
+      func fail(_ kind: String, _ said: String) {
+        feed(["type": "assistant", "error": kind, "message": ["role": "assistant"]])
+        feed(["type": "result", "subtype": "success", "is_error": true, "result": said])
+      }
+      b.open()
+      feed(["type": "claudi", "ready": true])
+      fail("authentication_failed", "Not logged in · Please run /login")
+      ok(now?.hasPrefix(Why.signedOut) == true && ends == 0, "why: signed out is known before the first question")
+      b.say("א")
+      ok(now == nil, "why: a new question starts clean")
+      fail("overloaded", "API Error: 529 Overloaded")
+      ok(now?.contains("עמוסים") == true && ends == 1, "why: busy servers, and the turn ends")
+      b.say("ב")
+      feed([
+        "type": "rate_limit_event", "rate_limit_info": ["status": "rejected", "resetsAt": Date().addingTimeInterval(7200).timeIntervalSince1970],
+      ])
+      fail("rate_limit", "You've hit your limit")
+      ok(now?.contains("מתחדשת") == true, "why: a used-up quota says when it is back")
+      b.say("ג")
+      feed(fine)
+      ok(now == nil && ends == 3, "why: a good answer clears it")
+      b.say("ד")
+      b.interrupt()
+      feed(lostTurn)
+      ok(now == nil && ends == 4, "why: his own stop is not a failure")
+      feed(["type": "system", "subtype": "init", "mcp_servers": [["name": "mac", "status": "connected"]]])
+      ok(b.hands == "connected", "why: the hands are there")
+      b.say("ה")
+      var order: [String] = []
+      let c = CodeBrain(
+        BrainEvents(text: { _ in }, tool: { _ in }, done: { order.append("done") }, alive: {}, state: { if $0 != nil { order.append("why") } })
+      ) { wire }
+      b.close()
+      c.open()
+      feed(["type": "claudi", "ready": true])
+      feed(fine)
+      c.say("ו")
+      wire.onClose?("נפל")
+      RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+      ok(order == ["why", "done"], "why: when the line falls the reason comes before the end")
+      c.close()
+    }
+    var cal = DateComponents()
+    (cal.year, cal.month, cal.day, cal.hour, cal.minute) = (2026, 12, 24, 16, 0)
+    let noon = Calendar.current.date(from: cal)!
+    for (said, kind, status, want) in [
+      ("Login expired · Please run /login", "", 0, "קלוד לא מחובר לחשבון. אפשר להתחבר בהגדרות."), ("", "account_on_hold", 0, "מושהה"),
+      ("Your organization has disabled Claude subscription access", "oauth_org_not_allowed", 403, "הארגון"),
+      ("Your account does not have access to Claude Code. Please run /login.", "authentication_failed", 0, "אין גישה"),
+      ("Credit balance is too low", "billing_error", 400, "הקרדיט"),
+      ("You've hit your limit · resets 7:20pm (Asia/Jerusalem)", "rate_limit", 429, "היום בשעה 19:20"),
+      ("You've hit your weekly limit · resets 9am", "", 0, "מחר בשעה 09:00"),
+      ("API Error: Server is temporarily limiting requests", "rate_limit", 429, "בבת אחת"), ("", "server_error", 0, "תקלה זמנית"),
+      ("", "", 502, "תקלה זמנית"),
+      ("There's an issue with the selected model (claude-opus-5-6). It may not exist", "model_not_found", 404, "המודל שנבחר"),
+      ("Claude Code 2.9.0 or newer is required for this model", "invalid_request", 400, "ישן מדי"),
+      ("Unable to connect to API (ECONNREFUSED)", "unknown", 0, "כדאי לבדוק את האינטרנט"),
+      ("Unable to connect to API: Self-signed certificate detected", "unknown", 0, "מסוננת"),
+      ("Prompt is too long", "invalid_request", 400, "ארוכה מדי"),
+      ("Something  new", "unknown", 0, "קלוד החזיר שגיאה: \u{2066}Something new\u{2069}"), ("", "", 0, "קלוד החזיר שגיאה."),
+    ] as [(String, String, Int, String)] {
+      let t = Why.of(said, kind: kind, status: status, now: noon, brain: .cli)
+      ok(t.contains(want) && !t.contains("—"), "why: \(want)\(t.contains(want) ? "" : " | \(t)")")
+    }
+    ok(
+      Why.day(noon.addingTimeInterval(3 * 86400), noon) == "ביום ראשון בשעה 16:00"
+        && Why.day(noon.addingTimeInterval(10 * 86400), noon) == "ב-3.1 בשעה 16:00", "why: a day of the week, or a date")
+    ok(
+      Why.of(URLError(.notConnectedToInternet)).contains("האינטרנט") && Why.of(URLError(.serverCertificateUntrusted)).contains("מסוננת")
+        && Why.of(
+          NSError(
+            domain: "api", code: 401,
+            userInfo: [
+              NSLocalizedDescriptionKey: "{\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}"
+            ])
+        ).hasPrefix("המפתח"), "why: the same words for the key")
+    ok(Why.short("נגמרה המכסה בחשבון של קלוד. היא מתחדשת היום בשעה 19:20.") == "נגמרה המכסה בחשבון של קלוד", "why: short for the menu")
     // the screen: only what changed is told again
     let sc = Screen()
     let base: [Screen.Row] = (1...40).map { (sc.id("e\($0)"), "Row \"name \($0)\"") }
@@ -358,6 +445,8 @@ enum Checks {
     e.running = false
     more(ok)
     keys(ok)
+    mine(ok)
+    voice(ok)
     print("\(n - bad)/\(n) checks passed")
     return bad == 0
   }

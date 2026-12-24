@@ -8,7 +8,7 @@
 
 Claudi is a voice assistant for the Mac that speaks Hebrew. It is a small 3D character that lives on your screen and can be dragged anywhere. Call it and it listens, sees what is open, and works with the mouse, the keyboard and the pages in Chrome while you talk. Stop talking to it and it lets go until you call again.
 
-Behind it is Claude, through the Claude Code you already have installed or with your own API key. There is no sign-up, no payment to us and no server of ours in the middle.
+Behind it is Claude, through Claude Code with your own subscription or with your own API key. There is no payment to us, and no server of ours between your computer and Claude. An account with us is optional. Its only use is to have the same instructions, memory and history on several computers.
 
 ## What it does
 
@@ -23,7 +23,11 @@ It asks before sending, deleting or paying. Esc stops it at once.
 
 ## Install
 
-You need a Mac with Apple silicon, macOS 26 or later and Apple's developer tools (`xcode-select --install`). To think, Claudi needs one of two: [Claude Code](https://code.claude.com/docs) installed and signed in, or an Anthropic API key.
+You need a Mac with Apple silicon and macOS 26 or later, and one of two: a Claude account with a subscription, or an Anthropic API key. If [Claude Code](https://code.claude.com/docs) is not installed yet, Claudi offers to install it from Anthropic's site and opens Anthropic's sign-in page.
+
+**Talking works from macOS 27.** On macOS 26 the Mac has no speech recognition for Hebrew, so there you write to Claudi and it does the same things.
+
+It is installed from the source, which also needs Apple's developer tools (`xcode-select --install`):
 
 ```bash
 git clone https://github.com/neriyabudraham/claudi.git
@@ -31,17 +35,17 @@ cd claudi/mac
 ./build.sh install
 ```
 
-On first start it asks for three permissions and explains each: microphone, accessibility (to move the mouse and type) and screen recording (to see). Then say "היי קלודי" (hey Claudi).
+The first start has three steps: the connection to Claude, the permissions (microphone, accessibility to move the mouse and type, screen recording to see), and an account for those who want one. Then say "היי קלודי" (hey Claudi).
 
 The interface and the speech recognition are in Hebrew. Other languages are a welcome contribution.
 
 ## What leaves your computer
 
-Speech is transcribed on the Mac. The text of your request and what is needed from the screen go straight from your Mac to your own Anthropic account. OpenAI's voices are used only if you choose one and enter your own key. Nothing reaches us: no tracking, no statistics, no automatic crash reports. Details in [PRIVACY.md](PRIVACY.md).
+Speech is transcribed on the Mac. The text of your request and what is needed from the screen go straight from your Mac to your own Anthropic account. OpenAI's voices are used only if you choose one and enter your own key. As long as you have no account, nothing reaches us: no tracking, no statistics, no automatic crash reports. With an account, your instructions, memory, last 500 requests and the names of your computers are kept with us, encrypted, and deleting the account deletes all of it. Details in [PRIVACY.md](PRIVACY.md).
 
 ## On the way
 
-Claudi for iPhone, Android and Windows. They are being built now and will land here when they are ready.
+Claudi for Android and Windows. They are being built now and will land here when they are ready.
 
 ## Licence and names
 

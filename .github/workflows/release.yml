@@ -1,0 +1,140 @@
+# Makes the installation file and tries it out. Both signatures and Apple's approval are done elsewhere: no signing key is on GitHub.
+#   pack   the signed app, from our own page, goes into an installation file
+#   visit  a clean Mac downloads the finished file, installs it and opens it, like anybody else
+#   update a clean Mac has an older version, and it has to become the newer one
+#   last   the visit and the update in one go, for the files people get
+name: Release
+on:
+  push:
+    branches: ['try/**']
+    paths: ['mac/release/**', .github/workflows/release.yml]
+  workflow_dispatch:
+    inputs:
+      what:
+        type: choice
+        options: [pack, visit, update, last]
+        required: true
+      file:
+        description: Its name under claudi.botomat.co.il/mac/
+        required: true
+      sha256:
+        required: true
+      older:
+        description: Only for last, the older version that has to update itself
+      older_sha256:
+        required: false
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: mac/release
+jobs:
+  pack:
+    if: github.event_name == 'push' || inputs.what == 'pack'
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The signed app
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          FILE: ${{ inputs.file }}
+          SUM: ${{ inputs.sha256 }}
+        run: |
+          ./get.sh "$FILE" "$SUM" in
+          ditto -x -k in/*.zip in
+          codesign --verify --deep --strict --verbose=2 in/Claudi.app
+          spctl --assess --type execute -vv in/Claudi.app
+          xcrun stapler validate in/Claudi.app
+      - name: A stand-in for the app
+        if: github.event_name == 'push'
+        run: |
+          mkdir -p in/Claudi.app/Contents/MacOS in/Claudi.app/Contents/Resources
+          cp -R ../Info.plist in/Claudi.app/Contents/
+          cp -R ../Resources/ in/Claudi.app/Contents/Resources/
+          printf '#!/bin/sh\nsleep 9\n' > in/Claudi.app/Contents/MacOS/Claudi
+          chmod +x in/Claudi.app/Contents/MacOS/Claudi
+          codesign --force --sign - in/Claudi.app
+      - name: Make the installation file
+        run: |
+          ./dmg.sh in/Claudi.app "out/Claudi-$(plutil -extract CFBundleShortVersionString raw in/Claudi.app/Contents/Info.plist).dmg"
+          shasum -a 256 out/*.dmg
+      - name: Look at it
+        if: always()
+        run: |
+          mkdir -p pictures
+          open out/*.dmg
+          sleep 9
+          (screencapture -x pictures/light.png &)
+          sleep 4
+          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
+          sleep 4
+          (screencapture -x pictures/dark.png &)
+          sleep 4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Claudi-dmg
+          path: mac/release/out/*.dmg
+          retention-days: 5
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: look
+          path: mac/release/pictures
+          retention-days: 5
+  visit:
+    if: github.event_name == 'workflow_dispatch' && (inputs.what == 'visit' || inputs.what == 'last')
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26, xcode-27] # the second one is macOS 27
+        way: [drag, direct]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download
+        env:
+          FILE: ${{ inputs.file }}
+          SUM: ${{ inputs.sha256 }}
+        run: ./get.sh "$FILE" "$SUM" in
+      - name: Install and open
+        run: ./visit.sh in/*.dmg pictures ${{ matrix.way }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: visit-${{ matrix.way }}-${{ matrix.mac }}
+          path: mac/release/pictures
+          retention-days: 5
+  update:
+    if: github.event_name == 'workflow_dispatch' && (inputs.what == 'update' || inputs.what == 'last')
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26, xcode-27]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The older one
+        env:
+          FILE: ${{ inputs.older || inputs.file }}
+          SUM: ${{ inputs.older_sha256 || inputs.sha256 }}
+        run: |
+          ./get.sh "$FILE" "$SUM" in
+          ditto -x -k in/*.zip in
+      - name: Update
+        run: ./update.sh in/Claudi.app pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: update-${{ matrix.mac }}
+          path: mac/release/pictures
+          retention-days: 5

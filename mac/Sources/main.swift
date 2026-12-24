@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 let args = CommandLine.arguments
+setvbuf(stdout, nil, _IOLBF, 0)  // what a run says is seen when it is said
 func png(_ i: NSImage, _ p: String) {
   let r = NSBitmapImageRep(data: i.tiffRepresentation!)!
   try! r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: p))
@@ -35,19 +36,11 @@ if let i = args.firstIndex(of: "--render") {  // pictures of every mood, no wind
       try? b.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(d)/bubble-\(n).png"))
     }
   }
-  let v = NSHostingView(rootView: SettingsView())
-  v.frame = CGRect(x: 0, y: 0, width: 520, height: 1180)
-  let w = NSWindow(contentRect: v.frame, styleMask: [.titled], backing: .buffered, defer: false)
-  w.contentView = v
-  v.layoutSubtreeIfNeeded()
-  RunLoop.main.run(until: Date().addingTimeInterval(0.6))
-  if let b = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
-    v.cacheDisplay(in: v.bounds, to: b)
-    try? b.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(d)/settings.png"))
-  }
+  Checks.pictures(d, fine: args.contains("--fine"))
   exit(0)
 }
 if args.contains("--check") { exit(Checks.run() ? 0 : 1) }
+if args.contains("--outside") { exit(Checks.outside() ? 0 : 1) }
 if let i = args.firstIndex(of: "--words"), args.count > i + 1 {  // what the ears make of a recording: --words a.wav
   Task {
     let t = Date()
@@ -108,5 +101,5 @@ if let i = args.firstIndex(of: "--hear") {  // a recorded sentence through the w
 let app = NSApplication.shared
 let delegate = App()
 app.delegate = delegate
-if args.count == 1 { Fall.watch() }
+if args.count == 1, !Place.wrong { Fall.watch() }
 app.run()

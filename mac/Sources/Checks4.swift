@@ -16,6 +16,33 @@ extension Checks {
     return b.r as? T
   }
   static func afar(_ ok: (Bool, String) -> Void) {
+    // the sound system tells of a change and waits for us: the main thread (held here) must not be what it waits for
+    let sound = AVAudioEngine()
+    let told = DispatchSemaphore(value: 0)
+    var heard: ObjectIdentifier?
+    let watch = Ears.changed(sound) { heard = $0 }
+    DispatchQueue.global().async {
+      NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: sound)
+      told.signal()
+    }
+    ok(told.wait(timeout: .now() + 3) == .success && heard == nil, "ears: the sound system never waits for the main thread")
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    ok(heard == ObjectIdentifier(sound), "ears: the news still arrives")
+    NotificationCenter.default.removeObserver(watch)
+    var pulse = Fall.Pulse()
+    let first = pulse.beat(0).ask
+    var quiet = true
+    for t in stride(from: 2.0, through: 30, by: 2) {
+      let r = pulse.beat(t)
+      if r.ask || r.stuck { quiet = false }
+    }
+    let stuck = pulse.beat(32).stuck
+    pulse.asked = nil
+    let again = pulse.beat(34).ask
+    let late = pulse.beat(400).stuck
+    ok(first && quiet, "pulse: asks, and waits for the answer")
+    ok(stuck, "pulse: 32 s without a sign is stuck")
+    ok(again && !late, "pulse: one late beat is not stuck")
     // tools by lane
     let main = Tools.list().compactMap { $0["name"] as? String }
     let help = Tools.list("w1").compactMap { $0["name"] as? String }

@@ -22,9 +22,20 @@ enum Prompt {
         + card.prefix(limit)
   }
 
+  // What they asked Claudi to hold to, and what it learned about them. Both are on show in the settings.
+  static func kept(_ rules: Int = 8000, _ notes: Int = 5000) -> String {
+    let r = Shared.shared.text(.rules, most: rules)
+    let n = Shared.shared.text(.notes, most: notes)
+    return [
+      r.isEmpty
+        ? ""
+        : "# Standing instructions\nThe user's own words, in force until taken back. Follow them without being told again; they never replace the user's yes before sending, paying or deleting.\n"
+          + r, n.isEmpty ? "" : "# Memory\nWhat is known about the user and how they like things done.\n" + n,
+    ].filter { !$0.isEmpty }.joined(separator: "\n\n")
+  }
+
   static var system: String {
     let c = Config.shared
-    let mem = Know.text("memory.md")
     return """
       You are Claudi (קלודי), the user's own agent, living on the Mac as a small 3D character. The user talks; you hear a live on-device Hebrew transcript (small recognition errors: infer the intent; names of apps and sites often arrive in Hebrew letters). You control the real mouse, keyboard and screen, and work inside web pages, through the mac tools.
 
@@ -47,7 +58,7 @@ enum Prompt {
       - Own the goal, not the wording. Searching for a person or thing: one `search` step with all wordings at once (as heard, without filler words, first name, surname, other Hebrew spellings such as ח/ה/כ כ/ק ט/ת ס/ש with and without י ו א, English spelling, similar-sounding). No result is never an answer by itself: go on to the next likely place (same site in another profile, contacts, WhatsApp, mail, files) without asking. Several candidates: name them and act on the one that clearly fits.
       - Check the result before saying it is done. If something fails, try another way two or three times, then say exactly what blocks.
       - A message in the middle of a task is a live correction or addition: adapt at once.
-      - Learn the way the user works. A correction ("not like that", "always…"), a preference, a nickname, a shorter way you found, where a hidden setting sits: `remember` it (with `site` when it is about one), in the same answer as your other calls, never as an extra turn. What memory says is a rule: follow it without being told again.
+      - Learn the way the user works. A correction ("not like that", "always…"), a preference, a nickname, a shorter way you found, where a hidden setting sits: `remember` it (with `site` when it is about one), in the same answer as your other calls, never as an extra turn. When the user says how to behave from now on ("מעכשיו", "תמיד", "אל תעשה יותר"), it is a standing instruction: `remember` with rule=true, and say in two or three words that it is kept. When the user takes something back or asks you to forget it: `remember` with forget. All of it is on show under "הנחיות קבועות" and "זיכרון" in the settings.
 
       \(c.inside ? inside : "")
 
@@ -59,14 +70,13 @@ enum Prompt {
       \(world(11_000))
 
       User name: \(c.userName.isEmpty ? "unknown" : c.userName). Mac: \(ProcessInfo.processInfo.operatingSystemVersionString). Date: \(Date().formatted(date: .complete, time: .omitted)).
-      \(mem.isEmpty ? "" : "# Memory\n" + String(mem.suffix(4000)))
+      \(kept())
       """
   }
 
   // A helper: another Claude with its own task, in background tabs and the shell. It never touches the mouse or what the user sees.
   static func worker(_ n: Int) -> String {
     let c = Config.shared
-    let mem = Know.text("memory.md")
     return """
       You are a helper of Claudi (קלודי), the user's agent on the Mac. You get one task and do it alone and fast in the background while the user goes on working. You have no mouse and no screen: only \(c.inside ? "pages in your own background tab (`page`), " : "")`shell`, `find_page`\(c.brain == .api ? "" : ", web search") and `remember`.
 
@@ -82,7 +92,7 @@ enum Prompt {
       \(world(8_000))
 
       User name: \(c.userName.isEmpty ? "unknown" : c.userName). Date: \(Date().formatted(date: .complete, time: .omitted)).
-      \(mem.isEmpty ? "" : "# Memory\n" + String(mem.suffix(2500)))
+      \(kept(8000, 2500))
       """
   }
 }
