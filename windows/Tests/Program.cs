@@ -17,12 +17,11 @@ static partial class Tests {
   static void Is(bool ok, string what) { if (ok) good++; else { bad++; Console.WriteLine("bad: " + what); } }
   static async Task<int> Main(string[] args) {
     if (args.Length > 0 && args[0] == "--claude") return Fake(args);
-    if (args.Length > 0 && args[0] == "--shell") { Starts(); return 0; }
     if (args.Length > 1 && args[0] == "--hear") { Real(args[1]); Console.WriteLine($"HEAR good {good} bad {bad}"); return bad; }
     var home = Path.Combine(Path.GetTempPath(), "claudi-tests-" + Guid.NewGuid().ToString("n")); Directory.CreateDirectory(home);
     try {
-      Words(args.Length > 0 ? args[0] : "Tests/words.json"); Shells(); Clicks(); Files(home); Quoting(); Meaning(); Ear();
-      await Task.WhenAll(Commands(home), Server(), More(home));
+      Words(args.Length > 0 ? args[0] : "Tests/words.json"); Shells(); Clicks(); Files(home); Quoting(); Meaning(); Ear(); Aloud();
+      await Task.WhenAll(Commands(home), Server(), More(home), Down(home));
     } finally { try { Directory.Delete(home, true); } catch (IOException) { } }
     Console.WriteLine($"TESTS good {good} bad {bad}"); return bad;
   }

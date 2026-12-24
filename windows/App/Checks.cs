@@ -15,21 +15,23 @@ using Gdi = System.Drawing;
 
 namespace Claudi;
 
-public sealed class Checks(Stage stage, string folder, string shots) {
+public sealed partial class Checks(Stage stage, string folder, string shots) {
   readonly List<object?> all = []; int bad;
   void Is(string what, bool ok, string saw = "") { if (!ok) bad++; all.Add(new Dictionary<string, object?> { ["what"] = what, ["ok"] = ok, ["saw"] = Eyes.Clean(saw, 900) }); }
+  /// <summary>Told, not judged.</summary>
+  void Note(string what, string saw) => all.Add(new Dictionary<string, object?> { ["what"] = what, ["ok"] = null, ["saw"] = Eyes.Clean(saw, 900) });
   static J Steps(params object[] steps) => Json.Parse(Json.Write(new Dictionary<string, object?> { ["steps"] = steps.ToList() }));
   static Dictionary<string, object?> S(params (string K, object? V)[] all) => all.ToDictionary(x => x.K, x => x.V is int i ? (double)i : x.V);
   static async Task<bool> Until(Func<bool> f, double seconds) { var t = Stopwatch.StartNew(); while (t.Elapsed.TotalSeconds < seconds) { if (f()) return true; await Task.Delay(60); } return f(); }
   void Shot(string name) { var r = System.Windows.Forms.SystemInformation.VirtualScreen; using var b = new Gdi.Bitmap(r.Width, r.Height); using (var g = Gdi.Graphics.FromImage(b)) g.CopyFromScreen(r.Location, Gdi.Point.Empty, r.Size); b.Save(Path.Combine(shots, name + ".png"), ImageFormat.Png); }
   Task<Reply> Do(params object[] steps) => stage.Agent.Tools.Call("act", Steps(steps));
 
-  public async Task<int> Run(string file, bool brain) {
-    Directory.CreateDirectory(shots); var t = Stopwatch.StartNew();
-    foreach (var (name, f) in new (string, Func<Task>)[] { ("body", Look), ("windows", Windows), ("hands", Hand), ("shell", Shell), ("keys", Keys), ("claude", brain ? Claude : () => Task.CompletedTask) })
+  public async Task<int> Run(string file, bool brain, string? clips) {
+    Directory.CreateDirectory(shots); var t = Stopwatch.StartNew(); var hearing = clips != null; if (!hearing) stage.Agent.Store.Set("ear", true); // the hearing is not offered in the middle of the others
+    foreach (var (name, f) in hearing ? new (string, Func<Task>)[] { ("download", Download), ("hearing", () => Hearing(clips!)), ("voice", () => Voice(clips!, brain)) } : new (string, Func<Task>)[] { ("body", Look), ("windows", Windows), ("hands", Hand), ("shell", Shell), ("keys", Keys), ("claude", brain ? Claude : () => Task.CompletedTask) })
       try { await f(); } catch (Exception e) { Is(name + " ran to its end", false, e.ToString()); Shot("wrong-" + name); }
     var log = Log.Path != null && File.Exists(Log.Path) ? File.ReadAllText(Log.Path) : ""; Is("nothing crashed", !log.Contains("crash:") && !log.Contains("window:"), log);
-    File.WriteAllText(file, Json.Write(new Dictionary<string, object?> { ["good"] = (double)(all.Count - bad), ["bad"] = (double)bad, ["seconds"] = Math.Round(t.Elapsed.TotalSeconds, 1), ["checks"] = all, ["log"] = log })); return bad;
+    File.WriteAllText(file, Json.Write(new Dictionary<string, object?> { ["good"] = (double)all.Cast<Dictionary<string, object?>>().Count(c => c["ok"] is true), ["bad"] = (double)bad, ["seconds"] = Math.Round(t.Elapsed.TotalSeconds, 1), ["checks"] = all, ["log"] = log })); return bad;
   }
 
   /// <summary>Every mood of the body, side by side.</summary>

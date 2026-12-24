@@ -91,6 +91,7 @@ public sealed class Card : Glass {
   public string Shown => answer.Text; public string Heard => asked.Text; public string Doing => status.Text;
   public IReadOnlyList<string> Buttons => choices.Children.OfType<Button>().Select(b => b.Content as string ?? "").ToList();
   public void Status(string s, bool working) { busy = working; status.Text = s; stop.Visibility = working ? Visibility.Visible : Visibility.Collapsed; line.Visibility = s.Length > 0 ? Visibility.Visible : Visibility.Collapsed; if (working) Up(); else if (IsVisible) Later(); }
+  internal void Press(string words) => choices.Children.OfType<Button>().First(b => b.Content as string == words).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
   /// <summary>Buttons under the words; none clears them.</summary>
   public void Offer(params (string Text, bool Strong, Action Go)[] all) { choices.Children.Clear(); foreach (var (t, s, g) in all) { var b = Look.Button(t, s, g); b.Margin = new(0, 0, 0, 8); choices.Children.Add(b); } choices.Visibility = all.Length > 0 ? Visibility.Visible : Visibility.Collapsed; if (all.Length > 0) Up(); }
   void Later() { if (busy || choices.Children.Count > 0) return; away.Interval = TimeSpan.FromSeconds(Math.Max(5, Math.Min(20, answer.Text.Length / 14.0))); away.Stop(); away.Start(); }

@@ -29,7 +29,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           dotnet publish Tests/Tests.csproj -c Release -r win-x64 --self-contained -o ../out/tests
           if ($LASTEXITCODE) { exit 1 }
-          Copy-Item Tests/words.json, dev/mind.mjs ../out/tests
+          Copy-Item Tests/words.json, dev/mind.mjs, dev/check.ps1 ../out/tests; Copy-Item Tests/clips ../out/tests/clips -Recurse
           Get-FileHash ../out/app/Claudi.exe | Format-List
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -51,38 +51,24 @@ jobs:
       matrix:
         on: [windows-2022, windows-2025, windows-11-arm] # the first is the closest to Windows 10
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: got
-      - name: How long a command takes to start
-        if: matrix.on == 'windows-11-arm'
-        continue-on-error: true
-        timeout-minutes: 4
-        run: got/tests/Tests.exe --shell
       - name: The parts
         timeout-minutes: 4
         run: |
           got/tests/Tests.exe got/tests/words.json
           exit $LASTEXITCODE
       - name: The app itself, with a stand-in for the model
-        timeout-minutes: 4
+        timeout-minutes: 5
         if: always()
-        run: |
-          New-Item -ItemType Directory -Force shots | Out-Null
-          Get-Process WWAHost, CloudExperienceHostBroker -ErrorAction SilentlyContinue | Stop-Process -Force # the first questions of a new Windows, over the whole screen
-          $mind = Start-Process node -ArgumentList 'got/tests/mind.mjs', '8471' -RedirectStandardOutput shots/mind.log -PassThru -WindowStyle Hidden
-          $env:ANTHROPIC_BASE_URL = 'http://127.0.0.1:8471'; $env:ANTHROPIC_API_KEY = 'nobody'
-          $p = Start-Process got/Claudi-windows-unsigned/Claudi.exe -ArgumentList '--check', "$pwd\shots\checks.json", '--shots', "$pwd\shots", '--brain' -PassThru
-          if (-not $p.WaitForExit(420000)) { 'it did not end'; $p.Kill(); $late = $true }
-          Stop-Process $mind -ErrorAction SilentlyContinue
-          [Console]::OutputEncoding = [Text.Encoding]::UTF8
-          if (-not (Test-Path shots/checks.json)) { 'no results'; Get-ChildItem $env:TEMP\claudi-check-*\claudi.log | Get-Content -Encoding UTF8; exit 1 }
-          $r = Get-Content shots/checks.json -Raw -Encoding UTF8 | ConvertFrom-Json
-          foreach ($c in $r.checks) { if ($c.ok) { "ok    $($c.what)" } else { "FAIL  $($c.what): $($c.saw)" } }
-          "APP good $($r.good) bad $($r.bad) in $($r.seconds) s"
-          if ($r.bad -or $late) { exit 1 }
+        run: got/tests/check.ps1 checks 270
+      - name: Being heard, the download and a voice
+        timeout-minutes: 7
+        if: always()
+        run: got/tests/check.ps1 hearing 390 @('--hear', "$pwd\got\tests\clips")
       - name: The first start
         timeout-minutes: 4
         if: always()

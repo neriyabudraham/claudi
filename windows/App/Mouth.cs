@@ -46,6 +46,11 @@ public sealed class Mouth : IDisposable {
     }
   }
   public bool Missing => looked && !found;
+  /// <summary>The sound of these words, 22050 a second, without playing it. Empty when there is no such voice.</summary>
+  internal static short[] Read(string words, string language = "40D") {
+    short[] r = []; var t = new Thread(() => { try { var token = Voices().FirstOrDefault(v => Speaks(v, language)); if (token == null) return; dynamic voice = Activator.CreateInstance(Type.GetTypeFromProgID("SAPI.SpVoice")!)!; voice.Voice = token; r = Trim(Make(voice, words)); } catch (Exception e) { Log.Write("mouth: " + e.GetType().Name + " " + e.Message); } }) { IsBackground = true };
+    t.SetApartmentState(ApartmentState.STA); t.Start(); t.Join(20000); return r;
+  }
   static short[] Make(dynamic voice, string words) {
     dynamic s = Activator.CreateInstance(Type.GetTypeFromProgID("SAPI.SpMemoryStream")!)!; s.Format.Type = 22; voice.AudioOutputStream = s;
     // 16: these are words, not a script with tags in it.

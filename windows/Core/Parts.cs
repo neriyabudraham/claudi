@@ -16,7 +16,7 @@ using System.Threading.Tasks;
 namespace Claudi;
 
 sealed class Parts {
-  sealed class Piece(string name, long size, string hash, string from) { public readonly string Name = name, Hash = hash, From = from; public readonly long Size = size; }
+  internal sealed class Piece(string name, long size, string hash, string from) { public readonly string Name = name, Hash = hash, From = from; public readonly long Size = size; }
   const string Hub = "https://huggingface.co/ivrit-ai/zipformer2-66m-streaming-he/resolve/ee769a2a13b887f91572eec349458bfb0fe79e7a/sherpa-onnx/", Nuget = "https://api.nuget.org/v3-flatcontainer/org.k2fsa.sherpa.onnx.runtime.";
   static readonly Piece[] Words = {
     new("tokens.txt", 17086, "e4ebb5e72a6aeef47437a55fa2308ebbedb7c51c557de7a89bf965c23ea9af4a", Hub),
@@ -32,20 +32,22 @@ sealed class Parts {
 
   /// The kind of this very process: an engine of another kind cannot be loaded into it. null = there is no engine for it.
   public static string? Kind => RuntimeInformation.ProcessArchitecture switch { Architecture.X64 => "win-x64", Architecture.Arm64 => "win-arm64", _ => null };
-  public readonly string Folder; readonly string? kind; readonly HttpMessageHandler? net;
+  public readonly string Folder; readonly string? kind; readonly HttpMessageHandler? net; readonly Piece[] words = Words; readonly Dictionary<string, Piece> engines = Engines;
   public string Engine => Path.Combine(Folder, kind ?? "none");
   public Parts(string folder, string? kind, HttpMessageHandler? net = null) { Folder = folder; this.kind = kind; this.net = net; }
+  /// Small files of the tests in place of the real ones.
+  internal Parts(string folder, string kind, HttpMessageHandler net, Piece[] words, Piece engine) : this(folder, kind, net) { this.words = words; engines = new() { [kind] = engine }; }
 
   /// Whole files only: a name without ".part" is given after the check.
-  public bool Ready => kind != null && Words.All(p => Same(Path.Combine(Folder, p.Name), p.Size)) && Model.Engine.All(n => File.Exists(Path.Combine(Engine, n)));
+  public bool Ready => kind != null && words.All(p => Same(Path.Combine(Folder, p.Name), p.Size)) && Model.Engine.All(n => File.Exists(Path.Combine(Engine, n)));
   static bool Same(string path, long size) => new FileInfo(path) is { Exists: true } f && f.Length == size;
   public static double Megabytes(string? kind) => (Words.Sum(p => p.Size) + (kind != null && Engines.TryGetValue(kind, out var e) ? e.Size : 0)) / 1e6;
 
   /// null when everything is here, else a sentence for the user. `far` goes from 0 to 1.
   public async Task<string?> Get(Action<double> far, CancellationToken stop = default) {
-    if (kind == null || !Engines.TryGetValue(kind, out var engine)) return "השמיעה עוד לא עובדת במחשב מהסוג הזה. אפשר להמשיך לכתוב לי.";
+    if (kind == null || !engines.TryGetValue(kind, out var engine)) return "השמיעה עוד לא עובדת במחשב מהסוג הזה. אפשר להמשיך לכתוב לי.";
     try {
-      Directory.CreateDirectory(Folder); var need = Words.Where(p => !Same(Path.Combine(Folder, p.Name), p.Size)).ToList(); if (!Model.Engine.All(n => File.Exists(Path.Combine(Engine, n)))) need.Add(engine);
+      Directory.CreateDirectory(Folder); var need = words.Where(p => !Same(Path.Combine(Folder, p.Name), p.Size)).ToList(); if (!Model.Engine.All(n => File.Exists(Path.Combine(Engine, n)))) need.Add(engine);
       var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Folder))!).AvailableFreeSpace; if (free < 300_000_000) return "אין מספיק מקום פנוי בכונן. צריך כ-300 מ״ב.";
       double all = need.Sum(p => p.Size), done = 0;
       using var http = net == null ? new HttpClient() : new HttpClient(net, false); http.Timeout = Timeout.InfiniteTimeSpan; http.DefaultRequestHeaders.UserAgent.ParseAdd("Claudi");

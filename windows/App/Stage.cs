@@ -83,7 +83,7 @@ public sealed class Stage : IDisposable {
   // ---- hearing and speaking
   /// <summary>Offered once, when everything else is in place and the user has opened Claudi.</summary>
   bool Offered => Sound.Can && !store.Yes("ear") && !store.Yes("hear") && !busy && !setting && Card.Buttons.Count == 0 && Brain.Installed() != null;
-  void Hear(bool asked) {
+  internal void Hear(bool asked) {
     if (setting) return; store.Set("ear", true); turned = true; if (Sound.Parts.Ready) { Sound.Listen(true); return; }
     Card.Answer((asked ? "" : "אפשר גם לדבר איתי: אומרים ״היי קלודי״ ומבקשים. ") + "השמיעה היא הורדה אחת של " + Math.Round(Parts.Megabytes(Parts.Kind)) + " מ״ב. היא עובדת במחשב עצמו, והקול לא יוצא ממנו. בזמן ההקשבה Windows מציג סימן של מיקרופון ליד השעון.");
     Card.Offer(("להפעיל שמיעה", true, Fetch), ("לא עכשיו", false, Later));

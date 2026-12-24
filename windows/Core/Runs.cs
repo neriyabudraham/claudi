@@ -25,7 +25,8 @@ public sealed class Runs(string home) {
   public List<string> Going { get { lock (all) return all.Where(x => x.Alone && !x.End.Task.IsCompleted).Select(x => x.Title).ToList(); } }
 
   // The command travels in the environment: no quoting, no temporary file, any alphabet.
-  const string Frame = "$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=New-Object Text.UTF8Encoding $false; $OutputEncoding=[Console]::OutputEncoding; "
+  // The two modules every command needs are loaded by their place: looking for them by name makes PowerShell read every module on the computer first, close to a minute where there are many.
+  const string Frame = "$ProgressPreference='SilentlyContinue'; foreach ($m in 'Utility','Management') { Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.' + $m + '\\Microsoft.PowerShell.' + $m + '.psd1') }; Remove-Variable m; [Console]::OutputEncoding=New-Object Text.UTF8Encoding $false; $OutputEncoding=[Console]::OutputEncoding; "
     + "function trash { Add-Type -AssemblyName Microsoft.VisualBasic; foreach ($a in $args) { foreach ($i in @(Get-Item -Path $a -Force -ErrorAction Stop)) { if ($i.PSIsContainer) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($i.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin') } else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($i.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin') }; 'in the Recycle Bin: ' + $i.FullName } } }; "
     + "$global:LASTEXITCODE=$null; $global:ClaudiOk=$true; $run=[scriptblock]::Create($env:CLAUDI_RUN + [char]10 + '$global:ClaudiOk=$?'); Remove-Item Env:CLAUDI_RUN; . $run | Out-String -Stream -Width 220; if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }; if (-not $ClaudiOk) { exit 1 }; exit 0";
   Child Make(string command) => Child.Windows
