@@ -17,7 +17,7 @@ $A = [Windows.Automation.AutomationElement]; $Kind = [Windows.Automation.Control
 function Find($type, $name) { # in the windows of Claudi
   foreach ($p in Get-Process Claudi -ErrorAction SilentlyContinue) {
     foreach ($w in $A::RootElement.FindAll('Children', [Windows.Automation.PropertyCondition]::new($A::ProcessIdProperty, $p.Id))) {
-      foreach ($e in $w.FindAll('Descendants', [Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, $type))) { if (-not $e.Current.IsOffscreen -and (-not $name -or $e.Current.Name -eq $name)) { return $e } } } }
+      foreach ($e in $w.FindAll('Descendants', [Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, $type))) { if (-not $e.Current.IsOffscreen -and (-not $name -or $e.Current.Name -eq $name) -and -not ($type -eq $Kind::Edit -and $e.GetCurrentPropertyValue([Windows.Automation.ValuePattern]::IsReadOnlyProperty))) { return $e } } } }
 }
 Get-Process Claudi, SearchHost -ErrorAction SilentlyContinue | Stop-Process -Force; Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
 $serve = Start-Process node -ArgumentList "`"$here\serve.mjs`"", "`"$here`"", '8472' -PassThru -WindowStyle Hidden
