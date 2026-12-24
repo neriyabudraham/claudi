@@ -23,7 +23,7 @@ Only the latest release and the `main` branch get security fixes.
 - What Claude reads on a page is treated as information, never as instructions. No language model is immune to a page that tries to trick it, so keep "ask before sending, deleting and paying" switched on.
 - Claudi can run commands with your user's rights when you ask it to. Do not let someone you do not trust talk to it.
 - With an account, the instructions in it are followed on every Mac that is connected to it. Protect the Google account behind it.
-- Accessibility and screen recording are strong permissions. Build from this repository or take a release from its Releases page, nowhere else.
+- Accessibility and screen recording are strong permissions. Build from this repository, or take the file from [claudi.botomat.co.il](https://claudi.botomat.co.il) or from the Releases page here, nowhere else.
 
 ## How the repository is protected
 

@@ -27,15 +27,21 @@ You need a Mac with Apple silicon and macOS 26 or later, and one of two: a Claud
 
 **Talking works from macOS 27.** On macOS 26 the Mac has no speech recognition for Hebrew, so there you write to Claudi and it does the same things.
 
-It is installed from the source, which also needs Apple's developer tools (`xcode-select --install`):
+1. **[Download Claudi for the Mac](https://claudi.botomat.co.il/mac/Claudi.dmg)** and open the file. It is signed, and it passed Apple's scan for malicious software.
+2. Double-click Claudi. It offers to move itself to the Applications folder, or drag it there yourself.
+3. The first start has three steps: the connection to Claude, the permissions (microphone, accessibility to move the mouse and type, screen recording to see), and an account for those who want one. Then say "היי קלודי" (hey Claudi).
+
+The same file and its checksum are on the [releases page](https://github.com/neriyabudraham/claudi/releases/latest). A downloaded copy looks once a day whether there is a newer version. You can switch that off in the settings.
+
+### Building from the source
+
+This also needs Apple's developer tools (`xcode-select --install`). A copy you build yourself does not look for new versions.
 
 ```bash
 git clone https://github.com/neriyabudraham/claudi.git
 cd claudi/mac
 ./build.sh install
 ```
-
-The first start has three steps: the connection to Claude, the permissions (microphone, accessibility to move the mouse and type, screen recording to see), and an account for those who want one. Then say "היי קלודי" (hey Claudi).
 
 The interface and the speech recognition are in Hebrew. Other languages are a welcome contribution.
 
