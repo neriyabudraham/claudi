@@ -1,30 +1,39 @@
-// How long a machine takes to start a command, one difference at a time. Tests.exe --shell
+// Why a command does not come back on a machine, one difference at a time, all side by side. Tests.exe --shell
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
-using System.Threading;
+using System.Threading.Tasks;
 
 namespace Claudi;
 
 static partial class Tests {
   static void Starts() {
     Console.WriteLine($"process {RuntimeInformation.ProcessArchitecture}, machine {RuntimeInformation.OSArchitecture}, {Environment.ProcessorCount} processors");
-    var shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"); var home = Path.GetTempPath();
-    void Plain(string what, string file, string args, bool window, bool input) {
-      var t = Stopwatch.StartNew(); using var p = new Process { StartInfo = new ProcessStartInfo(file, args) { UseShellExecute = false, CreateNoWindow = !window, RedirectStandardOutput = true, RedirectStandardInput = input, WorkingDirectory = home } };
-      p.Start(); var text = p.StandardOutput.ReadToEndAsync(); if (input) p.StandardInput.Close(); var done = p.WaitForExit(25000); Console.WriteLine($"{what}: {(done ? "ended" : "STILL RUNNING")} {t.ElapsedMilliseconds} ms, says {(text.Wait(500) ? text.Result.Trim() : "nothing yet")}"); if (!done) p.Kill();
+    var system = Environment.SystemDirectory; var shell = Path.Combine(system, @"WindowsPowerShell\v1.0\powershell.exe"); var own = Path.Combine(system, @"WindowsPowerShell\v1.0\Modules");
+    var small = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"SysWOW64\WindowsPowerShell\v1.0\powershell.exe");
+    const string make = "$e=New-Object Text.UTF8Encoding $false; 'ok'", get = "$e=Get-Item C:\\; 'ok'", bypass = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass", plain = "-NoLogo -NoProfile -NonInteractive";
+    async Task One(string what, string file, string args, string script, bool window = false, bool close = true, string? modules = "", bool error = true) {
+      var i = new ProcessStartInfo(file, args + " -Command \"" + script + "\"") { UseShellExecute = false, CreateNoWindow = !window, RedirectStandardOutput = true, RedirectStandardError = error, RedirectStandardInput = true, WorkingDirectory = Path.GetTempPath() };
+      if (modules != null) { i.Environment.Remove("PSModulePath"); if (modules != "") i.Environment["PSModulePath"] = modules; }
+      var t = Stopwatch.StartNew(); using var p = Process.Start(i)!; var o = p.StandardOutput.ReadToEndAsync(); var e = error ? p.StandardError.ReadToEndAsync() : Task.FromResult(""); if (close) p.StandardInput.Close();
+      var done = await Task.Run(() => p.WaitForExit(40000)); var ms = t.ElapsedMilliseconds; var more = "";
+      if (!done) {
+        try { p.Refresh(); more = $" cpu {p.TotalProcessorTime.TotalMilliseconds:0} ms; threads " + string.Join(" ", p.Threads.Cast<ProcessThread>().Select(x => x.ThreadState == System.Diagnostics.ThreadState.Wait ? x.WaitReason.ToString() : x.ThreadState.ToString()).GroupBy(x => x).Select(g => g.Key + "x" + g.Count()))
+          + "; last modules " + string.Join(" ", p.Modules.Cast<ProcessModule>().Reverse().Take(14).Select(x => x.ModuleName)); } catch (Exception x) { more += " " + x.Message; }
+        try { p.Kill(true); } catch { }
+      }
+      var said = await Task.WhenAny(o, Task.Delay(1500)) == o ? o.Result.Trim() : "nothing yet"; var bad = e.IsCompleted ? e.Result.Trim() : "";
+      Console.WriteLine($"{(done ? "ended" : "HANGS")} {ms,6} ms  {what}: {said}{(bad == "" ? "" : " / " + bad.Substring(0, Math.Min(200, bad.Length)))}{more}");
     }
-    Plain("cmd", "cmd.exe", "/c echo 1", false, false); Plain("powershell", shell, "-NoLogo -NoProfile -NonInteractive -Command 1", false, false);
-    // Where does it stay? Every step writes how long after the start it was reached.
-    const string steps = "$t=[Diagnostics.Process]::GetCurrentProcess().StartTime; function S($n) { [Console]::Error.WriteLine($n + ' ' + [int]([DateTime]::Now-$t).TotalMilliseconds) }; S 'begin'; [Console]::Error.WriteLine($env:PSModulePath); $e=[Text.UTF8Encoding]::new($false); S 'type'; [Console]::OutputEncoding=$e; S 'encoding'; $e=New-Object Text.UTF8Encoding $false; S 'New-Object'; Remove-Item Env:CLAUDI_RUN; S 'Remove-Item'; 1 | Out-String -Stream -Width 220; S 'Out-String'; Get-Item C:\\Windows | Out-Null; S 'Get-Item'";
-    void Steps(string what, Dictionary<string, string> env) {
-      var t = Stopwatch.StartNew(); var end = new ManualResetEvent(false); var said = ""; var c = new Child(shell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", steps], home, true, env);
-      c.Out += s => said += s; c.Err += s => said += s; c.Ended += _ => end.Set(); c.Start(false); c.CloseInput();
-      Console.WriteLine($"{what}: {(end.WaitOne(30000) ? "ended" : c.Running ? "STILL RUNNING" : "GONE BUT NOT TOLD")} {t.ElapsedMilliseconds} ms\n  {said.Trim().Replace("\r", "").Replace("\n", "\n  ")}"); c.Kill();
-    }
-    var own = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules");
-    Steps("steps, no module path", new() { ["CLAUDI_RUN"] = "1" }); Steps("steps, again", new() { ["CLAUDI_RUN"] = "1" }); Steps("steps, only the modules of Windows", new() { ["CLAUDI_RUN"] = "1", ["PSModulePath"] = own });
+    One("first, only to warm up", shell, bypass, "1").Wait();
+    Task.WaitAll([
+      One("as it is", shell, bypass, make), One("module path untouched", shell, bypass, make, modules: null), One("module path of Windows", shell, bypass, make, modules: own),
+      One("input left open", shell, bypass, make, close: false), One("with a window", shell, bypass, make, window: true), One("no Bypass", shell, plain, make)]);
+    Task.WaitAll([
+      One("Get-Item instead", shell, bypass, get), One("the module by its path", shell, bypass, "Import-Module '" + own + "\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1'; 'ok'"),
+      One("errors not taken", shell, bypass, make, error: false), One("the 32 bit one", small, bypass, make), One("no new object", shell, bypass, "$e=[Text.UTF8Encoding]::new($false); 'ok'"), One("alone, once more", shell, bypass, make)]);
   }
 }

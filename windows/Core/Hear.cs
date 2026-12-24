@@ -9,9 +9,13 @@ namespace Claudi;
 /// What a few words mean before anyone thinks about them: the name, "stop", "thanks", "be quiet".
 static class Spoken {
   const RegexOptions Plain = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-  const string Name = "(?:קלאודיה|קלודיה|קלאודי|קלוודי|קלודי|claudie|claudi|claudy|cloudy)";
-  const string Call = "(?:היי|הי|אי|הלו|hey|hi|אהלן|שמע|שמעי|תגיד|תגידי|בוקר טוב|ערב טוב)";
-  static readonly Regex Wake = new(@"(?:(?:^|[\s,.!?""])" + Call + @",?\s+" + Name + @"|(?:^|[.!?]\s*)" + Name + @")(?=[\s,.!?]|$)", Plain);
+  const string Name = "(?:קלאודיה|קלודיה|קלאודי|קלוודי|קלודית|קלודי|claudie|claudi|claudy|cloudy)";
+  const string Call = "(?:היי|הי|אי|איי|האי|הלו|hey|hi|אהלן|שמע|שמעי|תגיד|תגידי|בוקר טוב|ערב טוב)";
+  // The recognizer never met the name, so it writes it in many ways, often glued to the call before it ("האיקלודי", "אייקלודית"). None of these is a word of its own.
+  const string Glue = @"[\s,\-־]*",
+    Near = "[האע]{1,2}י{0,2}" + Glue + "(?:קלא?ו{1,2}ד(?:י[הת]?)|קלו[גב]י[הת]?|קלאוגי[הת]?|קלדי|[פכ]לודי|קלוד היא)|[האע]{1,2}י{1,2}" + Glue + "קודי",
+    First = "(?:אני|i|האייק|אייק|הייק)" + Glue + "(?:קלודי|לודי|cloudy)";
+  static readonly Regex Wake = new(@"(?:(?:^|[\s,.!?""])" + Call + @",?\s+" + Name + @"|(?:^|[.!?]\s*)" + Name + @"|(?:^|[\s,.!?])(?:" + Near + @")|(?:^|[.!?]\s*)" + First + @")(?=[\s,.!?]|$)", Plain);
   static readonly Regex Thanks = new(@"^\s*(?:(?:אוקיי|אוקי|טוב|מעולה|סבבה|יופי|אחלה)[,.]?\s*)?(?:תודה(?: רבה)?(?: לך)?(?:,? " + Name + @")?|תודה,? זהו|זהו(?: זה)?|ביי(?: ביי)?(?:,? " + Name + @")?|להתראות|אתה משוחרר|משוחרר|לך לישון|לילה טוב(?:,? " + Name + @")?|זה הכל|לא צריך כלום)[.! ]*$", Plain);
   static readonly HashSet<string> Halt = new() { "עצור", "תעצור", "עצרי", "סטופ", "stop", "די", "מספיק", "רגע", "שקט", "תפסיק" }, HaltMore = new() { "אחד", "עם", "זה" };
   static readonly HashSet<string> Open = new("ו או של את עם על אל ל ב ש כי אם אז גם אבל וגם כמו לפני אחרי בתוך אה אמ אממ ואז בשביל כדי שלי הזה איזה תפתח תחפש תשלח תכתוב לי לו לה and the to".Split(' '));
@@ -19,13 +23,16 @@ static class Spoken {
   /// What followed the name, "" when nothing did yet, null when nobody was called.
   public static string? AfterWake(string s) {
     var all = Wake.Matches(s); if (all.Count == 0) return null;
-    var m = all[all.Count - 1]; return s.Substring(m.Index + m.Length).Trim(' ', ',', '.', '!', '?', '־', '-', '\n');
+    var m = all[all.Count - 1]; var rest = s.Substring(m.Index + m.Length);
+    // "קלודי תפתח" comes back as "קלודית יפתח": the letter goes home.
+    if (m.Value.EndsWith("ת", StringComparison.Ordinal) && rest.StartsWith(" י", StringComparison.Ordinal)) rest = "ת" + rest.Substring(2);
+    return rest.Trim(' ', ',', '.', '!', '?', '־', '-', '\n');
   }
 
   public static List<string> Words(string s) => Regex.Replace(Regex.Replace(s.ToLowerInvariant(), "[\u0591-\u05c7'\"״׳`]", ""), @"[^\p{L}\p{N}]+", " ").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
 
   public static bool IsStop(string s) {
-    var w = Words(s).Where(x => x is not ("קלודי" or "קלאודי" or "היי")).ToList();
+    var w = Words(AfterWake(s) ?? s).Where(x => x is not ("קלודי" or "קלאודי" or "היי")).ToList();
     return w.Count is > 0 and < 4 && Halt.Contains(w[0]) && w.All(x => Halt.Contains(x) || HaltMore.Contains(x));
   }
   /// "די" may turn into "די לדבר", so these wait for the end of the sentence.
@@ -50,7 +57,7 @@ static class Spoken {
   /// Turn the voice on (true), off (false), or neither (null). Only when the whole sentence says so.
   public static bool? Voice(string s) {
     if (s.Length > 60) return null;
-    var w = Words(s); if (w.Count == 0) return null;
+    var w = Words(AfterWake(s) is { Length: > 0 } after ? after : s); if (w.Count == 0) return null;
     var whole = string.Join(" ", w);
     while (w.Count > 1 && Lead.Contains(w[0])) w.RemoveAt(0);
     while (w.Count > 1 && Trail.Contains(w[w.Count - 1])) w.RemoveAt(w.Count - 1);
