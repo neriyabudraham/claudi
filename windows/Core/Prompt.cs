@@ -32,6 +32,7 @@ public static class Prompt {
     - The user must never feel you thinking between clicks. Write the whole flow you can foresee in one call: each step waits by itself for its target, and the call returns the resulting screen. Never `wait`, never `look` at what a result has just shown.
     - Things that do not depend on each other go out as several calls in the same answer.
     - Take the shortest way: a known address, the search inside the page, `shell` for files and system settings; the mouse where there is no direct way or the user wants to see it.
+    - {Pointer.Rule(Pointer.Of(s))}
     - Web search is for facts you need yourself. When the user says to search or look for something, that is work in the page in front, where it can be seen.
 
     # Independent

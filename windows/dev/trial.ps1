@@ -13,7 +13,7 @@ function Told { try { [IO.File]::ReadAllText("$data\settings.json") | ConvertFro
 function News($n) { if ($n) { Copy-Item "$here\news-$n.json" "$here\latest.json" -Force } else { Remove-Item "$here\latest.json" -ErrorAction SilentlyContinue } }
 function Quit { [Threading.EventWaitHandle]::OpenExisting('Local\ClaudiQuit').Set() | Out-Null; Until 10 { -not (Up) } }
 function Shot($name) { $s = [Windows.Forms.SystemInformation]::VirtualScreen; $b = New-Object Drawing.Bitmap $s.Width, $s.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location, [Drawing.Point]::Empty, $s.Size); $b.Save("$pwd\shots\renew-$name.png") }
-$A = [Windows.Automation.AutomationElement]; $T = [Windows.Automation.ControlType]
+$A = [Windows.Automation.AutomationElement]; $Kind = [Windows.Automation.ControlType]
 function Find($type, $name) { # in the windows of Claudi
   foreach ($p in Get-Process Claudi -ErrorAction SilentlyContinue) {
     foreach ($w in $A::RootElement.FindAll('Children', [Windows.Automation.PropertyCondition]::new($A::ProcessIdProperty, $p.Id))) {
@@ -29,7 +29,7 @@ try {
   Start-Sleep 3; Remove-Item $down -ErrorAction SilentlyContinue; Is (-not (Test-Path $down)) 'the downloaded file is free'
 
   News 2; Is (Until 25 { (Told).told -eq 2 }) 'it tells that there is a new version'; Start-Sleep 1; Shot 'told'; Is ((Build) -eq 1) 'and waits for a word'
-  [Threading.EventWaitHandle]::OpenExisting('Local\ClaudiOpen').Set() | Out-Null; $box = $null; Until 8 { $script:box = Find $T::Edit; $script:box } | Out-Null
+  [Threading.EventWaitHandle]::OpenExisting('Local\ClaudiOpen').Set() | Out-Null; $box = $null; Until 8 { $script:box = Find $Kind::Edit; $script:box } | Out-Null
   if ($box) { $box.SetFocus(); $box.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('תעדכן את עצמך'); Start-Sleep -Milliseconds 300; [Windows.Forms.SendKeys]::SendWait('{ENTER}') }
   Is ($null -ne $box) 'a place to write'; Start-Sleep 1; Shot 'going'
   Is (Until 40 { (Build) -eq 2 -and (Log) -match 'build 2 is up' }) '«תעדכן את עצמך» brings version 2' (Build); Start-Sleep 2; Shot 'fresh'
@@ -41,10 +41,10 @@ try {
   Is (Quit) 'it closes when asked'; $s = Told; $s | Add-Member alone $true -Force; [IO.File]::WriteAllText("$data\settings.json", ($s | ConvertTo-Json)); News 3; Start-Process $exe '--quiet'
   Is (Until 40 { (Log) -match 'build 3 closed by itself' -and (Up) -and (Build) -eq 2 }) 'a version that closes at once: the old one is back' (Build); Start-Sleep 3; Shot 'back'
   Start-Sleep 7; Is (([regex]::Matches((Log), 'build 3 closed')).Count -eq 1 -and (Told).bad -eq 3) 'and it is not tried again'
-  if (Find $T::Edit) { [Windows.Forms.SendKeys]::SendWait('{ESC}') }; News 4
+  if (Find $Kind::Edit) { [Windows.Forms.SendKeys]::SendWait('{ESC}') }; News 4
   Is (Until 75 { (Log) -match 'build 4 did not come up' -and (Up) -and (Build) -eq 2 }) 'a version that never comes up: the old one is back' (Build); Is (@(Up).Count -eq 1) 'one copy runs' @(Up).Count
 
-  Start-Process $exe '--uninstall'; $go = $null; Until 10 { $script:go = Find $T::Button 'להסיר'; $script:go } | Out-Null; Start-Sleep 1; Shot 'leaving'; Is ($null -ne $go) 'the window that removes it'
+  Start-Process $exe '--uninstall'; $go = $null; Until 10 { $script:go = Find $Kind::Button 'להסיר'; $script:go } | Out-Null; Start-Sleep 1; Shot 'leaving'; Is ($null -ne $go) 'the window that removes it'
   if ($go) { $go.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
   Is (Until 25 { -not (Get-Process Claudi -ErrorAction SilentlyContinue) -and -not (Test-Path (Split-Path $exe)) -and -not (Test-Path $link) -and -not (Test-Path $listed) }) 'removed'
   Is (Test-Path "$data\settings.json") 'what it remembers stays, as nobody asked to delete it'; Is (Until 12 { -not (Get-ChildItem "$env:TEMP\claudi-gone-*" -ErrorAction SilentlyContinue) }) 'and no file is left behind'

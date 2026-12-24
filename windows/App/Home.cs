@@ -92,7 +92,7 @@ static class Home {
     } else Gone(() => File.Delete(Exe));
     Gone(() => Directory.Delete(Path.GetDirectoryName(Exe)!)); one.ReleaseMutex(); return 0;
   }
-  static void Gone(Action a) { try { a(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write("leaving: " + e.Message); } }
+  static void Gone(Action a) { try { a(); } catch (DirectoryNotFoundException) { } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write("leaving: " + e.Message); } }
 
   // ---- the Start menu
   static void Link(string at, string to) {

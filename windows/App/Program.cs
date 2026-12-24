@@ -18,7 +18,7 @@ static class Program {
     string? Of(string name) { var i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
     var check = Of("--check"); var folder = check != null ? Path.Combine(Path.GetTempPath(), "claudi-check-ניסיון-" + Guid.NewGuid().ToString("n")) : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Claudi"); Directory.CreateDirectory(folder); Log.Path = Path.Combine(folder, "claudi.log");
     // one Claudi for each user: a second start opens the first
-    Log.Path = Path.Combine(folder, "claudi.log"); if (args.Contains("--uninstall")) return Home.Remove(args.Contains("--quiet"));
+    Log.Path = Path.Combine(folder, "claudi.log"); if (args.Contains("--uninstall")) { var gone = Home.Remove(args.Contains("--quiet")); Win.End(gone); return gone; }
     if (check == null && About.Build > 0 && !Home.Here && Home.Settle()) return 0;
     var fresh = Of("--fresh"); var back = args.Contains("--back"); var tail = check != null ? "Check" : "";
     using var one = new Mutex(false, @"Local\Claudi" + tail); using var call = Home.Call("Claudi" + tail + "Open"); using var quit = Home.Call("Claudi" + tail + "Quit"); if (!Home.Mine(one, fresh != null || back ? 30 : 0)) { call.Set(); return 0; }
@@ -30,10 +30,13 @@ static class Program {
       stage = new Stage(folder);
       if (check != null) { code = await new Checks(stage, folder, Of("--shots") ?? folder).Run(check, args.Contains("--brain"), Of("--hear")); app.Shutdown(); return; }
       stage.Start(); if (fresh == null && !back && !args.Contains("--quiet") && stage.Agent.Store.Yes("started")) stage.Open(); stage.Agent.Store.Set("started", true);
-      new Thread(() => { while (true) { var n = WaitHandle.WaitAny([call, quit, over]); if (n == 2) return; app.Dispatcher.BeginInvoke(n == 0 ? new Action(stage.Open) : app.Shutdown); if (n == 1) return; } }) { IsBackground = true }.Start();
+      new Thread(() => { while (true) { var n = WaitHandle.WaitAny([call, quit, over]); if (n == 2) return; app.Dispatcher.BeginInvoke(n == 0 ? new Action(stage.Open) : app.Shutdown); if (n == 1) { Guard(8); return; } } }) { IsBackground = true }.Start();
       if (back) stage.Arrived(true); else if (fresh != null) { await Task.Delay(5000); Home.Up(fresh); stage.Arrived(false); }
     };
-    app.SessionEnding += (_, _) => app.Shutdown(); app.Run(); over.Set(); stage?.Dispose(); one.ReleaseMutex();
-    if (stage?.Next is { } next) Home.Renew(next, stage.Agent.Store); return code;
+    app.SessionEnding += (_, _) => app.Shutdown(); app.Run(); over.Set(); Guard(12); stage?.Dispose(); closed = true; one.ReleaseMutex(); Log.Write("closed");
+    if (stage?.Next is { } next) Home.Renew(next, stage.Agent.Store); Win.End(code); return code;
   }
+  // Everything is saved and let go by now. What is left is Windows taking the program apart, and that may take many seconds, or stop on a driver of a microphone.
+  static volatile bool closed;
+  static void Guard(int seconds) => new Thread(() => { Thread.Sleep(seconds * 1000); if (closed) return; Log.Write("closing took too long"); Win.End(1); }) { IsBackground = true }.Start();
 }

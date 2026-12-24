@@ -20,7 +20,7 @@ static partial class Tests {
     if (args.Length > 1 && args[0] == "--hear") { Real(args[1]); Console.WriteLine($"HEAR good {good} bad {bad}"); return bad; }
     var home = Path.Combine(Path.GetTempPath(), "claudi-tests-" + Guid.NewGuid().ToString("n")); Directory.CreateDirectory(home);
     try {
-      Words(args.Length > 0 ? args[0] : "Tests/words.json"); Shells(); Clicks(); Files(home); Quoting(); Meaning(); Ear(); Aloud();
+      Words(args.Length > 0 ? args[0] : "Tests/words.json"); Shells(); Clicks(); Files(home); Quoting(); Meaning(); Ear(); Aloud(); Mouse(home);
       await Task.WhenAll(Commands(home), Server(), More(home), Down(home), Renew(home));
     } finally { try { Directory.Delete(home, true); } catch (IOException) { } }
     Console.WriteLine($"TESTS good {good} bad {bad}"); return bad;

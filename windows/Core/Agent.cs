@@ -17,7 +17,7 @@ public sealed class Agent : IDisposable {
 
   public Agent(string folder, string home, string windows, IHands hands) {
     Store = new(folder); Runs = new(home); Tools = new(Store, Talk, Runs, hands); mcp = new(Tools.List, Tools.Call);
-    Brain = new(q, Path.Combine(folder, "run")) { Url = $"http://127.0.0.1:{mcp.Port}/mcp?lane=main", Key = mcp.Key, Working = () => Tools.Working, Model = () => Store.Text("model", "claude-opus-5-6"), System = () => Prompt.System(Store, windows, DateTime.Now) + Past() };
+    mouse = Pointer.Of(Store); Brain = new(q, Path.Combine(folder, "run")) { Url = $"http://127.0.0.1:{mcp.Port}/mcp?lane=main", Key = mcp.Key, Working = () => Tools.Working, Model = () => Store.Text("model", "claude-opus-5-6"), System = () => Prompt.System(Store, windows, DateTime.Now) + Past() };
     Brain.Word += w => { if (w == "\n" && (text.Length == 0 || text[text.Length - 1] == '\n')) return; text.Append(w); if (w.Trim().Length > 0) any = true; Show(); };
     Brain.Tool += n => { used = true; any = false; Doing?.Invoke(n); };
     Brain.Done += End; Brain.Missing += () => { Missing?.Invoke(); Busy?.Invoke(false); };
@@ -31,9 +31,12 @@ public sealed class Agent : IDisposable {
 
   void Begin() { text.Clear(); used = nudged = any = false; Busy?.Invoke(true); }
   /// <summary>The user's own words. In the middle of work they join it.</summary>
+  Mice mouse;
   public void Ask(string s) => q.Post(() => {
     s = s.Trim(); if (s.Length == 0) return; Talk.Said(s, !Brain.Busy); Keep("User", s);
     if (!Brain.Busy) Begin(); else { text.Clear(); nudged = false; }
+    // The rules were given when the conversation began; a choice that changed since then goes with the next words.
+    var m = Pointer.Of(Store); if (m != mouse) { mouse = m; s = "(From the settings of Claudi, not the user's words: " + Pointer.Rule(m) + ")\n\n" + s; }
     Brain.Say(s);
   });
   public void Stop() { Tools.Stop(); q.Post(() => { stopping = Brain.Busy; Brain.Stop(); }); }

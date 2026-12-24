@@ -18,6 +18,9 @@ public sealed class Hands : IHands {
   public event Action<bool>? Using;
   /// <summary>No glide of the pointer.</summary>
   public bool Calm;
+  /// <summary>What the user chose about the mouse, asked at every step.</summary>
+  public Func<Mice> Chosen = () => Mice.Smart;
+  bool Still => Chosen() == Mice.Never;
   sealed class Halt(string why) : Exception(why);
 
   public Task<Reply> Look(bool image, CancellationToken stop) => Task.Run(() => { var v = Eyes.Read(); if (v.Trouble == null && v.Nodes.Count(n => n.Shown) < 4) { Nap(500, stop); v = Eyes.Read(); } return End(v, "", image, false, true); }, stop);
@@ -58,7 +61,8 @@ public sealed class Hands : IHands {
       case "open": if (s["url"].Text.Length > 0) Url(s["url"].Text, s["new_tab"].Yes, stop); else App(s["app"].Text, stop); return null;
       case "window": Window(s["text"].Text, stop); return null;
       case "click": case "double_click": case "right_click": case "move": {
-        var (p, label) = Aim(s, false, stop); if (Gate.Step(kind, label) is { } g && ask(g, label) is { } held) return held;
+        var (p, label, el) = Aim(s, false, stop); if (Gate.Step(kind, label) is { } g && ask(g, label) is { } held) return held;
+        if (Still) { Press(kind, el, label, stop); return null; }
         Glide(p, stop); if (kind == "move") return null; Click(kind == "right_click", kind == "double_click", stop); return null;
       }
       case "type": Type(s, stop); return null;
@@ -91,15 +95,51 @@ public sealed class Hands : IHands {
     }
   }
   static Point Middle(Node n) { var r = n.Box; r.Intersect(Win.Outer(Win.Front())); if (r.Width < 2 || r.Height < 2) r = n.Box; return new(r.X + r.Width / 2, r.Y + r.Height / 2); }
-  (Point, string) Aim(J s, bool field, CancellationToken stop) {
-    if (s["id"].Try(out var id)) { var n = ById((int)id, stop); return (Middle(n), n.Label); }
+  (Point, string, AutomationElement?) Aim(J s, bool field, CancellationToken stop) {
+    if (s["id"].Try(out var id)) { var n = ById((int)id, stop); return (Middle(n), n.Label, n.El); }
     if (s["x"].Try(out var x) && s["y"].Try(out var y)) {
       if (Eyes.Shot is not { } shot) throw new Halt("x and y are pixels in a screenshot, and there is none yet; ask for image=true first"); var p = new Point(shot.At.X + (int)(x * shot.Scale), shot.At.Y + (int)(y * shot.Scale));
-      return (p, At(p));
+      var e = At(p); return (p, Name(e), e);
     }
-    var t = Target(s["text"].Text, field, 8, stop); return (Middle(t), t.Label);
+    var t = Target(s["text"].Text, field, 8, stop); return (Middle(t), t.Label, t.El);
   }
-  static string At(Point p) { try { var j = Task.Run(() => AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y)).Current.Name); return j.Wait(1500) ? Eyes.Clean(j.Result, 160) : ""; } catch (AggregateException) { return ""; } }
+  static AutomationElement? At(Point p) { try { var j = Task.Run(() => AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y))); return j.Wait(1500) ? j.Result : null; } catch (AggregateException) { return null; } }
+  static string Name(AutomationElement? e) { if (e == null) return ""; try { var j = Task.Run(() => e.Current.Name); return j.Wait(1500) ? Eyes.Clean(j.Result, 160) : ""; } catch (AggregateException) { return ""; } }
+
+  // ---- without the mouse: the control itself is pressed, and the pointer stays where it is
+  static Halt Needs(string what) => new(what + " needs the mouse, and the user chose to work without moving it. Do it with `key` or another way; if there is none, say so in one sentence, and that saying \"תשתמש בעכבר\" allows it");
+  static bool Soon(Func<bool> f) { // a button that opens a window may answer only when that window closes
+    var j = Task.Run(f); try { return !j.Wait(1500) || j.Result; } catch (AggregateException e) when (e.InnerException is ElementNotAvailableException or ElementNotEnabledException or InvalidOperationException or System.Runtime.InteropServices.COMException or ArgumentException) { return false; }
+  }
+  static bool Focus(AutomationElement? e) => e != null && Soon(() => { e.SetFocus(); return true; });
+  static bool Push(AutomationElement e) {
+    AutomationElement? at = e;
+    for (var i = 0; at != null && i < 3; i++, at = TreeWalker.ControlViewWalker.GetParent(at)) {
+      if (at.TryGetCurrentPattern(InvokePattern.Pattern, out var p)) { ((InvokePattern)p).Invoke(); return true; }
+      if (at.TryGetCurrentPattern(TogglePattern.Pattern, out p)) { ((TogglePattern)p).Toggle(); return true; }
+      if (at.TryGetCurrentPattern(SelectionItemPattern.Pattern, out p)) { ((SelectionItemPattern)p).Select(); return true; }
+      if (i == 0 && at.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p)) { var x = (ExpandCollapsePattern)p; if (x.Current.ExpandCollapseState == ExpandCollapseState.Collapsed) x.Expand(); else x.Collapse(); return true; }
+      if (i == 0 && at.Current.IsKeyboardFocusable && (at.Current.ControlType == ControlType.Edit || at.Current.ControlType == ControlType.Document)) { at.SetFocus(); return true; }
+    }
+    return false;
+  }
+  static void Press(string kind, AutomationElement? e, string label, CancellationToken stop) {
+    var what = label.Length > 0 ? "\"" + label + "\"" : "that place"; if (kind == "move") throw Needs("moving to " + what);
+    var ok = kind switch { "right_click" => Focus(e), "double_click" => e != null && (Soon(() => { if (!e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var p)) return false; ((SelectionItemPattern)p).Select(); return true; }) | Focus(e)), _ => e != null && Soon(() => Push(e)) };
+    if (!ok) throw Needs("pressing " + what); if (kind == "right_click") Chord("shift+f10"); if (kind == "double_click") Chord("enter"); Nap(90, stop);
+  }
+  void Roll(AutomationElement? e, string to, int n, CancellationToken stop) {
+    var across = to is "left" or "right"; var by = to is "up" or "left" ? ScrollAmount.LargeDecrement : ScrollAmount.LargeIncrement; var times = Math.Max(1, (n + 3) / 6);
+    ScrollPattern? Of(AutomationElement? x) { for (var i = 0; x != null && i < 12; i++, x = TreeWalker.ControlViewWalker.GetParent(x)) if (x.TryGetCurrentPattern(ScrollPattern.Pattern, out var p) && (across ? ((ScrollPattern)p).Current.HorizontallyScrollable : ((ScrollPattern)p).Current.VerticallyScrollable)) return (ScrollPattern)p; return null; }
+    var done = Soon(() => { var p = Of(e) ?? Of(AutomationElement.FocusedElement); if (p == null) return false; for (var i = 0; i < times; i++) { if (across) p.ScrollHorizontal(by); else p.ScrollVertical(by); Thread.Sleep(40); } return true; });
+    if (!done) { if (across) throw Needs("scrolling sideways here"); for (var i = 0; i < times; i++) { Chord(to == "up" ? "pageup" : "pagedown"); Nap(60, stop); } }
+    Nap(120, stop);
+  }
+  /// <summary>A small turn of the pointer and back to its place, so that the user sees what "the mouse" means here.</summary>
+  public Task Wave() => Task.Run(() => {
+    var at = Win.Cursor; var d = Win.Frame(Win.Front()); var side = at.X > 200 ? -1 : 1; Using?.Invoke(true);
+    try { for (var i = 0; i <= 90; i++) { var a = i / 90.0 * 2 * Math.PI; Win.MoveTo(at.X + (int)(side * 70 * (1 - Math.Cos(a))), at.Y + (int)(70 * Math.Sin(a))); Thread.Sleep(11); } } finally { Win.MoveTo(at.X, at.Y); Using?.Invoke(false); }
+  });
 
   // ---- the mouse
   void Glide(Point to, CancellationToken stop) {
@@ -109,12 +149,14 @@ public sealed class Hands : IHands {
   }
   static void Click(bool right, bool twice, CancellationToken stop) { for (var i = 0; i < (twice ? 2 : 1); i++) { Win.Press(right, true); Thread.Sleep(28); Win.Press(right, false); if (twice) Thread.Sleep(60); } Nap(70, stop); }
   void Scroll(J s, CancellationToken stop) {
+    if (Still) { var to = s["direction"].Text.ToLowerInvariant(); if (to is not ("up" or "down" or "left" or "right")) throw new Halt("direction is up, down, left or right"); Roll(s.Has("id") || s.Has("x") ? Aim(s, false, stop).Item3 : null, to, s["amount"].Try(out var m) ? (int)Math.Max(1, Math.Min(60, Math.Abs(m))) : 6, stop); return; }
     if (s.Has("id") || s.Has("x")) Glide(Aim(s, false, stop).Item1, stop); else { var f = Win.Frame(Win.Front()); if (!f.Contains(Win.Cursor)) Glide(new(f.X + f.Width / 2, f.Y + f.Height / 2), stop); }
     var d = s["direction"].Text.ToLowerInvariant(); var n = s["amount"].Try(out var a) ? (int)Math.Max(1, Math.Min(60, Math.Abs(a))) : 6; var across = d is "left" or "right"; if (!across && d is not ("up" or "down")) throw new Halt("direction is up, down, left or right");
     for (var i = 0; i < n; i++) { Win.Wheel(d is "up" or "right" ? 120 : -120, across); Nap(16, stop); }
     Nap(120, stop);
   }
   void Drag(J s, CancellationToken stop) {
+    if (Still) throw Needs("dragging");
     var from = Aim(s, false, stop).Item1; var to = Aim(s["to"], false, stop).Item1; Glide(from, stop); Win.Press(false, true);
     try { Nap(120, stop); for (var i = 1; i <= 24; i++) { Win.MoveTo(from.X + (to.X - from.X) * i / 24, from.Y + (to.Y - from.Y) * i / 24); Nap(12, stop); } Nap(150, stop); } finally { Win.Press(false, false); }
     Nap(120, stop);
@@ -123,19 +165,21 @@ public sealed class Hands : IHands {
   // ---- the keyboard
   static void Chord(string keys) { var k = Keys.Of(keys) ?? throw new Halt("unknown keys: " + keys); if (k.Count == 1 && k[0] is >= 0x30 and <= 0x5A) Win.Letters(keys.Trim()); else Win.Chord(k); }
   void Type(J s, CancellationToken stop) {
-    if (s.Has("id") || s.Has("x")) { Glide(Aim(s, true, stop).Item1, stop); Click(false, false, stop); }
+    if (s.Has("id") || s.Has("x")) { var (p, label, el) = Aim(s, true, stop); if (!Still) { Glide(p, stop); Click(false, false, stop); } else if (!Focus(el)) throw Needs("writing in \"" + label + "\""); else Nap(60, stop); }
     if (s["clear"].Yes) { Chord("ctrl+a"); Nap(30, stop); if (s["text"].Text.Length == 0) Chord("delete"); }
     Write(s["text"].Text, stop); if (s["enter"].Yes) { Nap(60, stop); Chord("enter"); } Nap(50, stop);
   }
   /// <summary>Long texts and texts with lines are pasted, so that a new line never sends a half message; whatever text was copied before comes back.</summary>
   static void Write(string t, CancellationToken stop) {
     if (t.Length == 0) return; t = t.Replace("\r\n", "\n");
-    if (t.Length > 280 || t.Contains("\n")) {
+    // The text control of the new Notepad reads letters late, and then every one of them is the last one that was sent.
+    var late = Win.Focused().StartsWith("RichEditD2D", StringComparison.Ordinal);
+    if (t.Length > 280 || t.Contains("\n") || late) {
       if (Clip.Lend(t, out var back)) { Win.Chord([0x11, 0x56]); Thread.Sleep(260); Clip.Return(back); return; }
     }
     for (var i = 0; i < t.Length;) {
       if (t[i] == '\n') { Win.Chord([0x10, 0x0D]); i++; Nap(12, stop); continue; }
-      var end = t.IndexOf('\n', i); if (end < 0) end = t.Length; var n = Math.Min(12, end - i); if (n > 1 && char.IsHighSurrogate(t[i + n - 1])) n--; Win.Letters(t.Substring(i, n)); i += n; Nap(9, stop);
+      var end = t.IndexOf('\n', i); if (end < 0) end = t.Length; var n = late ? 1 : Math.Min(12, end - i); if (late && char.IsHighSurrogate(t[i]) && i + 1 < end) n = 2; if (n > 1 && char.IsHighSurrogate(t[i + n - 1])) n--; Win.Letters(t.Substring(i, n)); i += n; Nap(late ? 32 : 9, stop);
     }
   }
 
@@ -172,7 +216,7 @@ public sealed class Hands : IHands {
     var texts = s["texts"].Items.Select(x => x.Text.Trim()).Where(x => x.Length > 0).ToList(); if (texts.Count == 0) throw new Halt("search needs texts"); var tried = new List<string>();
     foreach (var t in texts) {
       if (s["url"].Text.Length > 0) Url(s["url"].Text.Replace("{q}", Uri.EscapeDataString(t)), false, stop);
-      else { Glide((s["id"].Try(out var id) ? Middle(ById((int)id, stop)) : Middle(Target(s["text"].Text.Length > 0 ? s["text"].Text : "חיפוש", true, 4, stop))), stop); Click(false, false, stop); Chord("ctrl+a"); Nap(30, stop); Write(t, stop); Nap(250, stop); Chord("enter"); }
+      else { var n = s["id"].Try(out var id) ? ById((int)id, stop) : Target(s["text"].Text.Length > 0 ? s["text"].Text : "חיפוש", true, 4, stop); if (!Still) { Glide(Middle(n), stop); Click(false, false, stop); } else if (!Focus(n.El)) throw Needs("the search field"); Chord("ctrl+a"); Nap(30, stop); Write(t, stop); Nap(250, stop); Chord("enter"); }
       var v = Settle(stop); for (var i = 0; i < 4 && !Found(v, t); i++) { Nap(350, stop); v = Eyes.Read(); }
       if (Found(v, t)) { notes.Add("found with \"" + t + "\"" + (tried.Count > 0 ? ", after nothing for " + string.Join(", ", tried.Select(x => "\"" + x + "\"")) : "")); return; }
       tried.Add(t);

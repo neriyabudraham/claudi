@@ -74,7 +74,10 @@ public sealed class Card : Glass {
   void Send() { var s = Box.Text.Trim(); if (s.Length == 0) return; Box.Clear(); Ready(false); Back(); Said?.Invoke(s); }
   void Back() { if (before != IntPtr.Zero && Win.Alive(before)) Win.Raise(before); before = IntPtr.Zero; }
   void Ready(bool on) { row.Visibility = on ? Visibility.Visible : Visibility.Collapsed; Keyboard(on); }
-  void Up() { away.Stop(); if (!IsVisible) Show(); Stand(); }
+  DateTime since = DateTime.UtcNow;
+  /// <summary>Nobody touched it for this long, and nothing is written in it.</summary>
+  public bool Rested(int seconds) => Box.Text.Length == 0 && !IsMouseOver && DateTime.UtcNow - since > TimeSpan.FromSeconds(seconds);
+  void Up() { since = DateTime.UtcNow; away.Stop(); if (!IsVisible) Show(); Stand(); }
 
   /// <summary>Opens the line to write in, with the keyboard in it.</summary>
   public void Write() { var f = Win.Foreground; if (f != IntPtr.Zero && !Win.Ours(f)) before = f; Up(); Ready(true); Win.Raise(Handle); Activate(); Box.Focus(); System.Windows.Input.Keyboard.Focus(Box); }

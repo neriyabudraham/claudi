@@ -138,6 +138,13 @@ public static class Win {
   static Input M(uint flags, int x = 0, int y = 0, uint data = 0) => new() { type = 0, u = new() { m = new() { x = x, y = y, data = data, flags = flags } } };
   static Input K(ushort vk, ushort scan, uint flags) => new() { type = 1, u = new() { k = new() { vk = vk, scan = scan, flags = flags } } };
   static void Nudge() => Send(M(0x0001));
+  [StructLayout(LayoutKind.Sequential)] struct Gui { public int size, flags; public IntPtr active, focus, capture, menu, move, caret; public int l, t, r, b; }
+  [DllImport("user32")] static extern bool GetGUIThreadInfo(uint thread, ref Gui g);
+  [DllImport("kernel32")] static extern IntPtr GetCurrentProcess();
+  [DllImport("kernel32")] static extern bool TerminateProcess(IntPtr p, uint code);
+  public static void End(int code) => TerminateProcess(GetCurrentProcess(), (uint)code);
+  /// <summary>The kind of the control that gets the keys now, by its name in Windows.</summary>
+  public static string Focused() { var g = new Gui { size = Marshal.SizeOf(typeof(Gui)) }; if (!GetGUIThreadInfo(0, ref g) || g.focus == IntPtr.Zero) return ""; var s = new StringBuilder(128); GetClassName(g.focus, s, 128); return s.ToString(); }
   public static void MoveTo(int x, int y) {
     int l = GetSystemMetrics(76), t = GetSystemMetrics(77), w = GetSystemMetrics(78), h = GetSystemMetrics(79);
     Send(M(0x0001 | 0x8000 | 0x4000, (int)Math.Ceiling((x - l) * 65536.0 / w), (int)Math.Ceiling((y - t) * 65536.0 / h)));

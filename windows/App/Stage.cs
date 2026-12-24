@@ -38,7 +38,7 @@ public sealed partial class Stage : IDisposable {
     Sound.Bye += () => { Card.Written(); Card.Asked(""); Card.Answer("סגור."); Sound.Say("סגור."); }; Sound.Changed += Ears;
     Sound.Loud += v => Ball.Body.Voice = Ball.Body.Mood is Mood.Listening or Mood.Speaking ? v : 0;
     Sound.Talking += on => { if (!on) Ball.Body.Voice = 0; if (!acting && Ball.Body.Mood != Mood.Trouble) Ball.Body.Mood = on ? Mood.Speaking : busy ? Mood.Thinking : Sound.IsOpen ? Mood.Listening : Mood.Ready; };
-    Hands.Calm = Body.Calm; Ball.Body.Mood = Mood.Ready;
+    Hands.Chosen = () => Pointer.Of(store); Hands.Calm = Body.Calm; Ball.Body.Mood = Mood.Ready;
   }
   void On(Action f) => ui.BeginInvoke(f);
   public void Start() { Agent.Start(); Sound.Start(); Watch(); if (store.Yes("met")) return; store.Set("met", true); Card.Asked(""); Card.Answer("היי, אני קלודי. כותבים לי מה צריך, ואני עושה את זה במחשב. פותחים אותי בלחיצה עליי" + (Keys.Name.Length > 0 ? " או ב-\u2066" + Keys.Name + "\u2069" : "") + "."); }
@@ -50,6 +50,8 @@ public sealed partial class Stage : IDisposable {
     // "Be quiet", "stop" and "update yourself" are for Claudi itself, also when they are written.
     if (Spoken.Voice(s) is bool on) { Voice(on); return; } if (Spoken.IsStop(s)) { if (busy) Halt(); else Card.Leave(); return; }
     var own = Update.Asked(s); if (own != Update.Word.None) { if (!busy) Card.Asked(s); if (own == Update.Word.Go) Go(); else Seek(true); return; }
+    // About the mouse: kept from now on. In the middle of a task Claude hears it too, since it is about the task.
+    if (Pointer.Asked(s) is { } m) { Pointer.Set(store, m); if (!busy) { Card.Asked(s); Card.Answer(Pointer.Said(m)); Sound.Say(Pointer.Said(m)); Card.Leave(); return; } }
     waiting = s; if (!busy) Card.Asked(s); Agent.Ask(s);
   }
   public void Halt() { if (setting) { job?.Cancel(); return; } Agent.Stop(); Card.Status("עוצר…", true); }
@@ -116,6 +118,7 @@ public sealed partial class Stage : IDisposable {
     if (Sound.Can) yield return !Sound.Parts.Ready ? new("להפעיל שמיעה", () => { Open(); Hear(true); }) : new("להקשיב ל״היי קלודי״", () => { if (Sound.Hears) Sound.Listen(false); else Hear(true); }, Sound.Hears);
     if (Sound.Hears && Sound.State == Ear.Blocked) yield return new("המיקרופון חסום, לפתוח את ההגדרות", Microphone); if (Sound.Hears && Sound.State == Ear.NoMicrophone) yield return new("אין מיקרופון מחובר");
     yield return new("לענות בקול", () => { Open(); Voice(!Sound.Speaks); }, Sound.Speaks); yield return new("-");
+    var mouse = Pointer.Of(store); yield return new("עכבר ומקלדת", null, false, Pointer.All.Select(m => new Tray.Item(Pointer.Title(m), () => { Pointer.Set(store, m); Card.Asked(""); Card.Answer(Pointer.Said(m)); Card.Leave(); }, m == mouse)).Concat([new("-"), new("הדגמה: להזיז עכשיו את העכבר", () => _ = Hands.Wave())]));
     var now = store.Text("model", Models[0].Id); yield return new("מודל", null, false, Models.Select(m => new Tray.Item(m.Name, () => { store.Set("model", m.Id); Agent.Redial(); }, m.Id == now)));
     if (Brain.Installed() == null) yield return new("להתקין את Claude Code", () => { Open(); Install(); }); else yield return new("להיכנס לחשבון Claude", () => { Open(); SignIn(); });
     yield return new("להפעיל עם Windows", () => Boot(!Boots), Boots); yield return new("-");
@@ -128,5 +131,5 @@ public sealed partial class Stage : IDisposable {
   static void Boot(bool on) { using var k = Registry.CurrentUser.CreateSubKey(Auto); if (on) k.SetValue("Claudi", "\"" + Exe + "\" --quiet"); else k.DeleteValue("Claudi", false); }
   static string Exe => Home.Me;
   static string Version() { using var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"); var b = k?.GetValue("CurrentBuildNumber") as string ?? ""; int.TryParse(b, out var n); return (n >= 22000 ? "Windows 11" : "Windows 10") + " (build " + b + ")"; }
-  public void Dispose() { watch?.Stop(); Keys.Dispose(); tray.Dispose(); Sound.Dispose(); Agent.Dispose(); }
+  public void Dispose() { Log.Write("closing"); watch?.Stop(); Keys.Dispose(); tray.Dispose(); Sound.Dispose(); Agent.Dispose(); }
 }

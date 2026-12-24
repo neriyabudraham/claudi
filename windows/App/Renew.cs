@@ -10,9 +10,9 @@ namespace Claudi;
 
 public sealed partial class Stage {
 #if TRIAL
-  const int Each = 1, Day = 4, Hour = 2;
+  const int Each = 1, Day = 4, Hour = 2, Rest = 5;
 #else
-  const int Each = 60, Day = 20 * 3600, Hour = 3600;
+  const int Each = 60, Day = 20 * 3600, Hour = 3600, Rest = 600;
 #endif
   /// <summary>The program closed so that this one takes its place. The file already waits beside it.</summary>
   public News? Next { get; private set; }
@@ -22,7 +22,8 @@ public sealed partial class Stage {
   static string N(string version) => "\u2066" + version + "\u2069";
   bool Works => busy || setting || Agent.Runs.Going.Count > 0;
   /// Nobody is in the middle of anything with Claudi.
-  bool Free => !Works && !Card.IsVisible && !Sound.IsOpen && !Sound.Talks;
+  /// A question that stands on the screen untouched is not work: it is asked again the next time Claudi is opened.
+  bool Free => !Works && (!Card.IsVisible || Card.Rested(Rest)) && !Sound.IsOpen && !Sound.Talks;
 
   void Watch() {
     if (!Home.Renews) return; Home.Register(); watch = new() { Interval = TimeSpan.FromSeconds(Each) };
