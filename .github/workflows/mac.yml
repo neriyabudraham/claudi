@@ -1,7 +1,8 @@
 name: Mac app
 on:
   push:
-    branches: [main]
+    branches: [main, 'try/**']
+    paths: ['mac/**', .github/workflows/mac.yml]
   pull_request:
 permissions:
   contents: read

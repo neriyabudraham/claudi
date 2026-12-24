@@ -39,9 +39,23 @@ The interface and the speech recognition are in Hebrew. Other languages are a we
 
 Speech is transcribed on the Mac. The text of your request and what is needed from the screen go straight from your Mac to your own Anthropic account. OpenAI's voices are used only if you choose one and enter your own key. Nothing reaches us: no tracking, no statistics, no automatic crash reports. Details in [PRIVACY.md](PRIVACY.md).
 
+## Claudi on the iPhone
+
+The app's code is in `ios`. It answers aloud and in writing, sets events, reminders and timers, prepares messages and navigates. The app itself is not in the store yet.
+
+The thinking does not happen on the phone but on a small server that holds the connection to Claude, the instructions and the memory. That server is not in this repository. The stand-in server in the tests folder shows everything that passes between the two, and you can build your own from it.
+
+To see every screen in a simulator you need Xcode 26 and Node:
+
+```sh
+cd claudi/ios && Tests/run.sh
+```
+
+For your own phone, create `ios/Local.xcconfig` with your team, app identifier and server. Every line is explained in `ios/Config.xcconfig`.
+
 ## On the way
 
-Claudi for iPhone, Android and Windows. They are being built now and will land here when they are ready.
+Claudi for Android and Windows. They are being built now and will land here when they are ready.
 
 ## Licence and names
 

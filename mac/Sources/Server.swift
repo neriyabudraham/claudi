@@ -363,6 +363,10 @@ final class Server {
         }
         let a = (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]
         let post = head[0].hasPrefix("POST ")
+        if Fall.still > 6 {
+          reply("503 Service Unavailable", json(["error": "stuck"]))
+          return
+        }  // an honest answer at once, not a silence that looks like a Mac that is off
         Task {
           let (code, o) = await Remote.answer(path, post, a)
           reply(code, json(o))

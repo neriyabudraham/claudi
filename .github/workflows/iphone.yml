@@ -1,0 +1,69 @@
+name: iPhone app
+on:
+  push:
+    branches: [main, 'try/**']
+    paths: ['ios/**', .github/workflows/iphone.yml]
+  pull_request:
+    paths: ['ios/**', .github/workflows/iphone.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: ios
+jobs:
+  walk:
+    name: Walk through the app (${{ matrix.part }})
+    runs-on: macos-26
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: way
+            tests: TheWholeWay
+          - part: pages
+            tests: EveryPage
+          - part: moments
+            tests: BigLetters Moments
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and walk
+        run: Tests/run.sh ${{ matrix.tests }}
+      - name: Smaller pictures
+        if: always()
+        run: |
+          cd out/pictures
+          for f in *.png; do sips -s format jpeg -Z 1500 "$f" --out "${f%.png}.jpg" >/dev/null && rm "$f"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures-${{ matrix.part }}
+          path: ios/out/pictures
+          retention-days: 5
+  app:
+    name: Build for a real iPhone
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Archive, not signed
+        run: |
+          set -o pipefail
+          brew install --quiet xcodegen
+          xcodegen --quiet
+          xcodebuild archive -project Claudi.xcodeproj -scheme Claudi -destination generic/platform=iOS -archivePath out/Claudi.xcarchive CODE_SIGNING_ALLOWED=NO | xcbeautify --quiet
+          tar -czf out/Claudi.xcarchive.tgz -C out Claudi.xcarchive
+          shasum -a 256 out/Claudi.xcarchive.tgz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iphone-app-not-signed
+          path: ios/out/Claudi.xcarchive.tgz
+          retention-days: 5

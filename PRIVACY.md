@@ -14,3 +14,7 @@ Claudi has no server of its own. Botomat, who builds it, receives nothing from i
 Anthropic and OpenAI handle what they receive under their own terms and your settings with them.
 
 To remove everything: quit Claudi, move it to the Trash, delete the folder above, and remove the keys you entered by searching for `claudi` in Keychain Access.
+
+## The iPhone app
+
+Everything above is about the Mac app. The iPhone app works with a server: the text of a request goes there and from there to Anthropic, together with your instructions and what you asked Claudi to remember, and, only when the request needs them, your location, matching contacts or calendar entries. Speech is turned into text on the phone; on a phone without speech recognition of its own, Apple's service does it. The server keeps the instructions, the memory, the last 500 requests and the list of connected devices, and all of them can be deleted in the app's settings. The copy we distribute talks to our server: https://claudi.botomat.co.il/privacy. A copy you build talks to the one you name in `ios/Local.xcconfig`.

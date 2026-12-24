@@ -20,7 +20,7 @@ final class Mouth: NSObject, AVSpeechSynthesizerDelegate {
     apple.delegate = self
     try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
     _ = caught { self.engine.attach(self.player) }
-    NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in  // headphones in/out: go on from where it was
+    _ = Ears.changed(engine) { [weak self] _ in  // headphones in/out: go on from where it was
       guard let self, self.pending > 0 || !Config.shared.quiet else { return }
       if !self.live() { _ = caught { self.player.stop() } }
     }

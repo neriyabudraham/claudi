@@ -1,5 +1,5 @@
 // Checks, third part: what is done without Claude, and what they know about their world.
-import Foundation
+import AppKit
 
 extension Checks {
   static func ways(_ ok: (Bool, String) -> Void) {
@@ -19,7 +19,11 @@ extension Checks {
       "תפתח וואטסאפ ותכתוב למיכל", "תפתח את הקובץ של הדוח", "תסגור את הטאב של פייסבוק ותפתח חדש", "תגלול עד המחירים", "מה השעה בניו יורק",
       "תמחק את זה", "תשלח", "תחזור אליי עם תשובה", "תפתח לקוח חדש", "כן", "לא", "תוסיף טאב חדש להגדרות באתר",
     ] { for q in [true, false] { ok(name(s, q) == "-", "for Claude: \(s) → \(name(s, q))") } }
-    for (s, w) in [("תפתח כרום", "opened"), ("קלודי תפתח את וואטסאפ", "opened"), ("מה השעה", ""), ("תגלול למטה", ""), ("תגביר", "")] {
+    let there = { (id: String) in NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) != nil }
+    let maybe = [("תפתח כרום", "com.google.Chrome"), ("קלודי תפתח את וואטסאפ", "net.whatsapp.WhatsApp")].filter { there($0.1) }.map {
+      ($0.0, "opened")
+    }
+    for (s, w) in maybe + [("תפתח ספארי", "opened"), ("קלודי תפתח את הפתקים", "opened"), ("מה השעה", ""), ("תגלול למטה", ""), ("תגביר", "")] {
       let n = name(s, true)
       ok(n != "-" && (w.isEmpty || n.contains(w)), "instant: \(s) → \(n)")
     }

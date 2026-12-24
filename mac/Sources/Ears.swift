@@ -9,7 +9,12 @@ final class Ears {
   var onLevel: ((Float) -> Void)?
   var onState: ((String?) -> Void)?  // nil = fine, otherwise what is wrong
   private(set) var quietFor: Double = 99  // seconds since the last voiced frame
-  private var engine = AVAudioEngine()
+  private var engine = AVAudioEngine() {
+    didSet {
+      let old = oldValue
+      DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) { withExtendedLifetime(old) {} }
+    }
+  }  // closing an engine can wait for the sound system, so never on the main thread
   private var analyzer: SpeechAnalyzer?, feed: AsyncStream<AnalyzerInput>.Continuation?
   private var conv: AVAudioConverter?, fmt: AVAudioFormat?
   private let q = DispatchQueue(label: "ears")
@@ -56,11 +61,18 @@ final class Ears {
   }
 
   // A microphone can fall silent without a word: headphones that take seconds to connect, a Mac that slept. Sound arrives tens of times a second, so when none does it is opened again until it works.
+  // An engine tells of a change from its own queue, and waits until every listener is done. A listener that waits for the main thread, while the main thread is closing that engine, holds both forever. So the news is only passed on, and nobody waits.
+  static func changed(_ e: AVAudioEngine? = nil, _ then: @escaping (ObjectIdentifier?) -> Void) -> NSObjectProtocol {
+    NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: e, queue: nil) { n in
+      let id = (n.object as AnyObject?).map { ObjectIdentifier($0) }
+      DispatchQueue.main.async { then(id) }
+    }
+  }
   private func watchOver() {
     guard watch == nil else { return }
-    watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] n in
-      guard let self, self.running, (n.object as? AVAudioEngine) === self.engine else { return }
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.mend() }  // headphones in/out
+    watch = Self.changed { [weak self] e in  // headphones in/out
+      guard let self, self.running, e == ObjectIdentifier(self.engine) else { return }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.mend() }
     }
     _ = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
       DispatchQueue.main.asyncAfter(deadline: .now() + 1) {

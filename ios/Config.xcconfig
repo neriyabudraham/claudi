@@ -1,0 +1,17 @@
+// What to change when you build your own copy.
+// A file named Local.xcconfig next to this one (git ignores it) can hold the same lines and wins over them.
+
+// The server the app talks to. The host name only: in this kind of file two slashes start a comment.
+CLAUDI_SERVER = claudi.botomat.co.il
+
+// The app's identifier. Apple asks for one that nobody else uses.
+CLAUDI_BUNDLE = co.botomat.claudi.phone
+
+// Your team's id, ten characters, from the Membership page at developer.apple.com. The simulator does not need it.
+DEVELOPMENT_TEAM =
+
+// Who answers questions about accessibility. When empty, the statement leads to the project's page.
+CLAUDI_CONTACT_NAME =
+CLAUDI_CONTACT_PHONE =
+
+#include? "Local.xcconfig"
