@@ -566,17 +566,32 @@ final class Hands {
         p.waitUntilExit()
         if p.terminationStatus != 0 { throw NSError(domain: "claudi", code: 3, userInfo: [NSLocalizedDescriptionKey: "no app named \(q)"]) }
       }
-      for _ in 0..<40 {
+      func same(_ a: NSRunningApplication) -> Bool {
+        [a.localizedName, a.bundleURL?.deletingPathExtension().lastPathComponent].contains { $0?.localizedCaseInsensitiveContains(q) == true }
+      }
+      var behind: NSRunningApplication?
+      for i in 0..<80 {
         try pause(0.05)
-        if let f = front(), window(AXUIElementCreateApplication(f.processIdentifier)) != nil,
-          q.contains(".")
-            || [f.localizedName, f.bundleURL?.deletingPathExtension().lastPathComponent].contains(where: {
-              $0?.localizedCaseInsensitiveContains(q) == true
-            })
-        {
-          break
+        if let f = front(), window(AXUIElementCreateApplication(f.processIdentifier)) != nil, q.contains(".") || same(f) { break }
+        if q.contains(".") {
+          if i > 38 { break }
+          continue
+        }
+        if i > 40, behind == nil { break }
+        if i % 20 == 19, let a = NSWorkspace.shared.runningApplications.first(where: { $0.activationPolicy == .regular && same($0) }) {  // macOS may open an app behind the others, or without a window
+          behind = a
+          let e = AXUIElementCreateApplication(a.processIdentifier)
+          if let w = window(e) {
+            raise((a, e, w))
+          } else {
+            a.activate()
+            if i == 39, let u = a.bundleURL {
+              _ = try? await NSWorkspace.shared.openApplication(at: u, configuration: NSWorkspace.OpenConfiguration())
+            }
+          }
         }
       }
+      if behind != nil, let f = front(), !same(f) { return "opened \(q), but \(f.localizedName ?? "another app") is still in front" }
       return "opened \(q)"
     case "search": return try await search(st)
     case "window": return try bring(s)

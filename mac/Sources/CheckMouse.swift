@@ -34,8 +34,16 @@ extension Checks {
     let start = at()
     ok(h.wave(), "the pointer moves")
     ok(far(start, at()) < 3, "and comes back to its place, \(Int(far(start, at()))) points away")
-    do { _ = try await h.step(["do": "open", "app": "Calculator"]) } catch { ok(false, "the calculator opened: \(error.localizedDescription)") }
+    do {
+      let r = try await h.step(["do": "open", "app": "Calculator"])
+      ok(!r.contains("still in front"), "the calculator: \(r)")
+    } catch { ok(false, "the calculator opened: \(error.localizedDescription)") }
     try? await Task.sleep(for: .seconds(3))
+    let calc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.calculator").first
+    print(
+      "    running \(calc != nil), launched \(calc?.isFinishedLaunching == true), active \(calc?.isActive == true), windows \(calc.map { h.els(AXUIElementCreateApplication($0.processIdentifier), kAXWindowsAttribute).count } ?? 0), front \(h.front()?.localizedName ?? "none") / \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")"
+    )
+    if CommandLine.arguments.count > 2 { _ = Cli.errand("/usr/sbin/screencapture", ["-x", CommandLine.arguments[2]], 20) }
     Config.shared.pointer = .never
     let before = at()
     let first = await press(["7", "8", "9"])
