@@ -51,6 +51,23 @@ final class Links: @unchecked Sendable {
       links = ls
       known = ks.filter { k in ls.contains { $0.id == k.key } }
     }
+    // Up to 1.2 a pasted program was kept without a name of its own, so the next one took its place: it gets one, and its key moves along
+    guard let bare = ls.first(where: { $0.id.isEmpty }) else { return }
+    let n = id(bare.name)
+    let key = Config.secret("tool:")
+    if !key.isEmpty {
+      guard Config.setSecret("tool:" + n, key) else { return }
+      _ = Config.setSecret("tool:", "")
+    }
+    l.withLock {
+      links = links.map {
+        var x = $0
+        if x.id.isEmpty { x.id = n }
+        return x
+      }
+      if let k = known.removeValue(forKey: "") { known[n] = k }
+    }
+    save()
   }
   /// Made-up services, for the pictures of the pages. From here on nothing is written.
   private var posing = false

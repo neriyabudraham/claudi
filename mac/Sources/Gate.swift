@@ -43,15 +43,19 @@ struct Gate: Equatable {
     let l = label.lowercased().trimmingCharacters(in: .whitespaces)
     if l.isEmpty || l.count > 45 { return nil }
     func m(_ p: String) -> Bool { l.range(of: p, options: .regularExpression) != nil }
-    if m("^(send|post|publish|tweet|reply all|שלח|שליחה|שלחי|פרסם|פרסום|שיתוף עכשיו)( |$)") { return send }
-    if m("^(delete|remove|erase|empty trash|discard|מחק|מחיקה|הסר|הסרה|רוקן)( |$)") {
+    if m("^(send|post|publish|tweet|reply all|שלח|שליחה|שליחת|לשלוח|שלחי|פרסם|פרסום|לפרסם|שיתוף עכשיו)( |$)") { return send }
+    if m("^(delete|remove|erase|empty trash|discard|מחק|מחיקה|מחיקת|למחוק|הסר|הסרה|הסרת|להסיר|רוקן|ריקון|לרוקן)( |$)") {
       return m("filter|search|סינון|מסנן|פילטר|חיפוש") ? nil : delete
     }
-    if m("^(buy|pay|purchase|place order|checkout|subscribe|confirm payment|קנה|קנייה|שלם|תשלום|לתשלום|בצע הזמנה|אישור תשלום)( |$)") { return pay }
+    if m(
+      "^(buy|pay|purchase|place order|checkout|subscribe|confirm payment|קנה|קנייה|לקנות|רכישה|רכישת|לרכוש|שלם|לשלם|תשלום|לתשלום|בצע הזמנה|אישור תשלום)( |$)"
+    ) {
+      return pay
+    }
     return nil
   }
   static func risk(words s: String) -> Gate? {  // a question the site asks before it does something
-    if has(s, "delete|remove|erase|discard|מחק|מחיק|להסיר|הסר|לצמיתות") { return delete }
+    if has(s, "delete|remove|erase|discard|מחק|מחוק|מחיק|להסיר|הסר|לצמיתות") { return delete }
     if has(s, "\\b(pay|charge|purchase)|לשלם|תשלום|לחייב|חיוב|רכישה") { return pay }
     if has(s, "\\b(send|publish|post)\\b|לשלוח|שליחה|לפרסם") { return send }
     return has(s, "\\bcancel\\b|לבטל|ביטול") ? delete : nil

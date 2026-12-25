@@ -76,9 +76,10 @@ struct ToolsCard: View {
     word = nil
     wants = nil
     if d.link.kind == .local {
-      draft = d
+      let k = d.link
+      draft = Links.Draft(link: Link(id: hub.id(k.name), name: k.name, kind: .local, command: k.command), secret: d.secret)
       return
-    }
+    }  // a name of its own, so that a second program does not take its place
     let k = d.link
     reach(
       k.url, name: "", key: k.auth == .bearer ? "Bearer " + d.secret : k.auth == .header ? d.secret : "", field: k.auth == .header ? k.field : nil)
@@ -125,7 +126,7 @@ struct ToolsCard: View {
   private func failed(_ n: String, _ e: Error) {
     busy = ""
     let t = e as? LinkTrouble
-    if t?.code == .ended || e is CancellationError { return }
+    if Task.isCancelled || e is CancellationError { return }
     word = "החיבור של \u{2068}\(n)\u{2069} לא הצליח: " + (t ?? LinkTrouble(.offline)).said + "."
   }
   /// The sign-in goes on in the browser. A service that never got through is not left in the list.

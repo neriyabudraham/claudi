@@ -593,8 +593,8 @@ final class Paging {
 
   // MARK: data
   static let risky: [(String, Int)] = [
-    (#"delet|remov|destroy|cancel|unsubscrib|revoke|terminat|wipe|purge|trash|log.?out|sign.?out|מחק|מחיק|הסר|בטל"#, 1),
-    (#"send|publish|broadcast|dispatch|resend|invite|שלח|שליח|פרסם"#, 0),
+    (#"delet|remov|destroy|cancel|unsubscrib|revoke|terminat|wipe|purge|trash|log.?out|sign.?out|מחק|מחיק|מחוק|הסר|הסיר|בטל"#, 1),
+    (#"send|publish|broadcast|dispatch|resend|invite|שלח|שליח|לשלוח|פרסם"#, 0),
     (#"\bpay|payment|charge|refund|purchase|checkout|transfer|withdraw|שלם|תשלום|חיוב|זיכוי"#, 2),
   ]
   private func api(_ s: Obj, _ ask: (Gate) async throws -> Void) async throws -> String {
@@ -691,8 +691,14 @@ final class Paging {
       }
     } catch { o.append("(the page cannot be read right now: \(error.localizedDescription))") }
     if a["image"] as? Bool == true {
-      pic = await shot()
-      if pic == nil { o.append("(no picture of this page)") }
+      let hid = own && c.tab(tab.id)?.type != "page"
+      pic = hid ? nil : await shot()
+      if pic == nil {
+        o.append(
+          hid
+            ? "(no picture: this tab is hidden and Chrome does not draw it. The text above is the whole page; a show step puts it in front of the user)"
+            : "(no picture of this page)")
+      }
     }
     return (o, pic)
   }
