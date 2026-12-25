@@ -23,10 +23,15 @@ jobs:
           persist-credentials: false
       - name: Build
         working-directory: windows
+        env:
+          PUBLISHED: 1
         run: |
           dotnet --version
-          dotnet build Claudi.csproj -c Release -o ../out/app
+          dotnet build Claudi.csproj -c Release -o ../out/source # what anyone gets from the source: it does not install itself and does not renew
           if ($LASTEXITCODE) { exit 1 }
+          dotnet build Claudi.csproj -c Release -o ../out/app -p:ClaudiBuild=$env:PUBLISHED # the very file that is checked below, and published
+          if ($LASTEXITCODE) { exit 1 }
+          if ((Get-Item ../out/app/Claudi.exe).VersionInfo.FilePrivatePart -ne $env:PUBLISHED) { 'another build number'; exit 1 }
           dotnet publish Tests/Tests.csproj -c Release -r win-x64 --self-contained -o ../out/tests
           if ($LASTEXITCODE) { exit 1 }
           Copy-Item Tests/words.json, dev/mind.mjs, dev/check.ps1 ../out/tests; Copy-Item Tests/clips ../out/tests/clips -Recurse
@@ -50,6 +55,12 @@ jobs:
           name: Claudi-windows-unsigned
           path: out/app/Claudi.exe
           retention-days: 5
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: from-source
+          path: out/source/Claudi.exe
+          retention-days: 1
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -93,12 +104,12 @@ jobs:
         timeout-minutes: 4
         if: always()
         run: |
-          $p = Start-Process got/Claudi-windows-unsigned/Claudi.exe -PassThru; Start-Sleep 6
+          $p = Start-Process got/from-source/Claudi.exe -PassThru; Start-Sleep 6
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $s = [Windows.Forms.SystemInformation]::VirtualScreen; $b = New-Object Drawing.Bitmap $s.Width, $s.Height
           [Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location, [Drawing.Point]::Empty, $s.Size); $b.Save("$pwd\shots\first.png")
           if ($p.HasExited) { 'it is not running'; Get-Content $env:LOCALAPPDATA\Claudi\claudi.log; exit 1 }
-          $again = Start-Process got/Claudi-windows-unsigned/Claudi.exe -PassThru; if (-not $again.WaitForExit(8000)) { 'a second one stayed open'; exit 1 }
+          $again = Start-Process got/from-source/Claudi.exe -PassThru; if (-not $again.WaitForExit(8000)) { 'a second one stayed open'; exit 1 }
           $m = Get-Process -Id $p.Id; "running, $([int]($m.WorkingSet64 / 1MB)) MB, $([math]::Round($m.CPU, 1)) s of processor"; Copy-Item $env:LOCALAPPDATA\Claudi\claudi.log shots/first.log -ErrorAction SilentlyContinue; Stop-Process $p
       - name: Installing, updating, a bad update, and leaving
         timeout-minutes: 6

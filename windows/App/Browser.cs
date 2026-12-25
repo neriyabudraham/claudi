@@ -31,9 +31,11 @@ public sealed class Browser(Action<string, CancellationToken> visit, string? onl
       if (!int.TryParse(port, out var n) || n is < 1 or > 65535) return null; return $"ws://127.0.0.1:{n}" + (Regex.IsMatch(path, "^/devtools/browser[/\\w-]*$") ? path : "/devtools/browser");
     } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
   }
-  public (string Url, string Title) Front() { var h = Win.Front(); return Of(h) == null ? ("", "") : ("", Title(h)); }
+  /// <summary>The browser's window in front, also while a bubble of its own (translate, save a password) holds the keyboard.</summary>
+  static IntPtr First() { var h = Win.Front(); return Of(h) == null ? h : Win.Main(h); }
+  public (string Url, string Title) Front() { var h = First(); return Of(h) == null ? ("", "") : ("", Title(h)); }
   public bool Raise(string title) {
-    var h = Win.Front(); if (Of(h) != null && Title(h).StartsWith(title, StringComparison.Ordinal)) return Win.Foreground == h || Win.Raise(h);
+    var h = First(); if (Of(h) != null && Title(h).StartsWith(title, StringComparison.Ordinal)) return Win.Foreground == h || Win.Raise(h);
     foreach (var w in Win.Open()) if (Of(w) != null && title.Length > 0 && Title(w).StartsWith(title, StringComparison.Ordinal)) return Win.Raise(w); return false;
   }
   public void Visit(string url, CancellationToken stop) => visit(url, stop);

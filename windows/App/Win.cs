@@ -62,6 +62,9 @@ public static class Win {
   public static bool Alive(IntPtr h) => IsWindow(h);
   public static string Title(IntPtr h) { var b = new StringBuilder(512); GetWindowText(h, b, 512); return b.ToString(); }
   public static string Class(IntPtr h) { var b = new StringBuilder(256); GetClassName(h, b, 256); return b.ToString(); }
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint how);
+  /// <summary>The window a small one belongs to: a bubble or a question of a program leads to its main window.</summary>
+  public static IntPtr Main(IntPtr h) { var o = h == IntPtr.Zero ? h : GetAncestor(h, 3); return o != IntPtr.Zero && IsWindowVisible(o) && Title(o).Length > 0 ? o : h; }
   public static uint Owner(IntPtr h) { GetWindowThreadProcessId(h, out var p); return p; }
   static readonly uint me = (uint)Process.GetCurrentProcess().Id;
   public static bool Ours(IntPtr h) => Owner(h) == me;
