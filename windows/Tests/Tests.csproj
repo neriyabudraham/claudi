@@ -8,5 +8,5 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <EnableDefaultItems>false</EnableDefaultItems>
   </PropertyGroup>
-  <ItemGroup><Compile Include="../Core/*.cs;*.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Core/*.cs;*.cs" /><EmbeddedResource Include="../Resources/page.js" LogicalName="page.js" /></ItemGroup>
 </Project>

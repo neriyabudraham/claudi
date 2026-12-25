@@ -92,7 +92,7 @@ public sealed partial class Stage {
         }
         if (all.Count > Few) list.Children.Add(Row(Look.Button(whole ? "להציג פחות" : "להציג את כל " + all.Count, false, () => { whole = !whole; Draw(); })));
       }
-      fresh.Add(Draw); var box = new TextBox { MaxLength = Shared.Long(rule ? What.Rules : What.Notes), Padding = new(12, 10, 12, 10), MinHeight = 44, FontSize = 15.5, VerticalContentAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(box, rule ? "הנחיה חדשה" : "דבר חדש לזכור");
+      fresh.Add(Draw); var box = new TextBox { MaxLength = Shared.Long(rule ? What.Rules : What.Notes), Padding = new(12, 10, 12, 10), MinHeight = 44, FontSize = 15.5, VerticalContentAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(box, rule ? "הנחיה חדשה" : "דבר חדש לזכור"); box.SetResourceReference(FrameworkElement.StyleProperty, "Field");
       var hint = Words(rule ? "הנחיה חדשה" : "משהו שכדאי לזכור", 15.5, Look.Dim); hint.IsHitTestVisible = false; hint.Margin = new(14, 0, 14, 0); hint.VerticalAlignment = VerticalAlignment.Center; box.TextChanged += (_, _) => hint.Visibility = box.Text.Length > 0 ? Visibility.Hidden : Visibility.Visible;
       void Add() { if (box.Text.Trim().Length == 0) { box.Focus(); return; } var r = at.store.Shared.Add(rule ? What.Rules : What.Notes, box.Text); if (r is Added.Saved or Added.Known) box.Clear(); Say(r == Added.Known ? "זה כבר רשום." : r == Added.Full ? "יש כאן מקום ל-" + Shared.Most(rule ? What.Rules : What.Notes) + " שורות. כדי להוסיף צריך למחוק אחת." : ""); Draw(); box.Focus(); }
       box.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Add(); } }; var over = new Grid(); over.Children.Add(box); over.Children.Add(hint);

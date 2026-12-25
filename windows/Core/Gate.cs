@@ -24,9 +24,9 @@ public sealed partial class Gate {
   public static Gate? Step(string kind, string label) {
     if (kind is not ("click" or "double_click")) return null;
     var l = label.Trim(); if (l.Length is 0 or > 45) return null;
-    if (Has(l, "^(send|post|publish|tweet|reply all|שלח|שליחה|שלחי|פרסם|פרסום|שיתוף עכשיו)( |$)")) return Send;
-    if (Has(l, "^(delete|remove|erase|empty recycle bin|discard|מחק|מחיקה|הסר|הסרה|רוקן)( |$)")) return Has(l, "filter|search|סינון|מסנן|פילטר|חיפוש") ? null : Delete;
-    if (Has(l, "^(buy|pay|purchase|place order|checkout|subscribe|confirm payment|קנה|קנייה|שלם|תשלום|לתשלום|בצע הזמנה|אישור תשלום)( |$)")) return Pay;
+    if (Has(l, "^(send|post|publish|tweet|reply all|שלח|שליחה|שליחת|לשלוח|שלחי|פרסם|פרסום|לפרסם|שיתוף עכשיו)( |$)")) return Send;
+    if (Has(l, "^(delete|remove|erase|empty recycle bin|discard|מחק|מחיקה|מחיקת|למחוק|הסר|הסרה|הסרת|להסיר|רוקן|ריקון|לרוקן)( |$)")) return Has(l, "filter|search|סינון|מסנן|פילטר|חיפוש") ? null : Delete;
+    if (Has(l, "^(buy|pay|purchase|place order|checkout|subscribe|confirm payment|קנה|קנייה|לקנות|רכישה|רכישת|לרכוש|שלם|לשלם|תשלום|לתשלום|בצע הזמנה|אישור תשלום)( |$)")) return Pay;
     return null;
   }
 

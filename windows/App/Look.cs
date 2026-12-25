@@ -64,6 +64,16 @@ public static class Look {
         <Setter Property="Foreground" Value="#FBF3EE"/><Setter Property="Background" Value="Transparent"/><Setter Property="CaretBrush" Value="#FF8C61"/><Setter Property="SelectionBrush" Value="#FF8C61"/><Setter Property="BorderThickness" Value="0"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><ScrollViewer x:Name="PART_ContentHost" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"/></ControlTemplate></Setter.Value></Setter>
       </Style>
+      <Style TargetType="PasswordBox">
+        <Setter Property="Foreground" Value="#FBF3EE"/><Setter Property="Background" Value="#24FFFFFF"/><Setter Property="CaretBrush" Value="#FF8C61"/><Setter Property="SelectionBrush" Value="#FF8C61"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="PasswordBox"><Border x:Name="b" CornerRadius="12" BorderThickness="1.5" BorderBrush="#998B85" Background="{TemplateBinding Background}"><ScrollViewer x:Name="PART_ContentHost" Padding="{TemplateBinding Padding}" VerticalAlignment="Center"/></Border>
+          <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#FF8C61"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+      </Style>
+      <Style x:Key="Field" TargetType="TextBox">
+        <Setter Property="Foreground" Value="#FBF3EE"/><Setter Property="Background" Value="#24FFFFFF"/><Setter Property="CaretBrush" Value="#FF8C61"/><Setter Property="SelectionBrush" Value="#FF8C61"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border x:Name="b" CornerRadius="12" BorderThickness="1.5" BorderBrush="#998B85" Background="{TemplateBinding Background}"><ScrollViewer x:Name="PART_ContentHost" Padding="{TemplateBinding Padding}" VerticalAlignment="Center"/></Border>
+          <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#FF8C61"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+      </Style>
       <Style TargetType="ScrollBar">
         <Setter Property="Width" Value="8"/><Setter Property="MinWidth" Value="8"/>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">

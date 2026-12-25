@@ -31,7 +31,7 @@ public sealed partial class Stage {
   public void Connect() { Settings(); options?.Turn(true); }
 
   /// <summary>A picture that a service sent, small enough for Claude. What is no picture is not passed on.</summary>
-  static byte[]? Smaller(byte[] from) {
+  internal static byte[]? Smaller(byte[] from) {
     try {
       using var s = new MemoryStream(from); using var full = System.Drawing.Image.FromStream(s); var k = Math.Max(1, Math.Max(full.Width, full.Height) / 1400.0); if ((long)full.Width * full.Height > 60_000_000) return null;
       using var small = new Bitmap(Math.Max(1, (int)(full.Width / k)), Math.Max(1, (int)(full.Height / k)), PixelFormat.Format24bppRgb);
@@ -52,7 +52,7 @@ public sealed partial class Stage {
       var b = Block("הכלים שלך", "יומן, משימות ושירותים שקלודי עובד איתם ישירות ברקע, בלי לפתוח מסך ובלי לתפוס את העכבר."); var note = Words("", 15.5, Look.Ink); b.Children.Add(note); fresh.Add(() => Put(note, Linking.Note(at.hub)));
       enter = Look.Button("חיבור כלים", false, () => Turn(true)); b.Children.Add(Row(enter));
     }
-    static TextBox Line(string name, bool ltr) { var t = new TextBox { Padding = new(12, 10, 12, 10), MinHeight = 44, FontSize = 15.5, VerticalContentAlignment = VerticalAlignment.Center, FlowDirection = ltr ? FlowDirection.LeftToRight : FlowDirection.RightToLeft }; AutomationProperties.SetName(t, name); return t; }
+    static TextBox Line(string name, bool ltr) { var t = new TextBox { Padding = new(12, 10, 12, 10), MinHeight = 44, FontSize = 15.5, VerticalContentAlignment = VerticalAlignment.Center, FlowDirection = ltr ? FlowDirection.LeftToRight : FlowDirection.RightToLeft }; AutomationProperties.SetName(t, name); t.SetResourceReference(FrameworkElement.StyleProperty, "Field"); return t; }
     static DockPanel Beside(UIElement main, Button go) { go.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(go, Dock.Right); var d = new DockPanel { Margin = new(0, 0, 0, 10) }; d.Children.Add(go); d.Children.Add(main); return d; }
     static StackPanel Pair(string title, string why) { var t = Two(title, why); t.Margin = new(0, 0, 12, 0); t.VerticalAlignment = VerticalAlignment.Center; return t; }
     /// <summary>The border around a part, to hide it whole.</summary>

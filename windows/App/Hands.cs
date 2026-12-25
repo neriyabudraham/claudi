@@ -214,6 +214,8 @@ public sealed class Hands : IHands {
     var t = Stopwatch.StartNew(); while (t.Elapsed.TotalSeconds < 15) { Nap(150, stop); var h = Win.Front(); if (Browser(h)) { mine = h; host = u.Host; Nap(500, stop); return; } }
     notes.Add("(the address was sent to the browser, and its window is not in front yet)");
   }
+  /// <summary>An address in the browser the user sees, for work that goes on inside the page.</summary>
+  internal void Visit(string url, CancellationToken stop) { try { Url(url, true, stop); } catch (Halt e) { throw new PageError(e.Message); } }
   void Search(J s, CancellationToken stop) {
     var texts = s["texts"].Items.Select(x => x.Text.Trim()).Where(x => x.Length > 0).ToList(); if (texts.Count == 0) throw new Halt("search needs texts"); var tried = new List<string>();
     foreach (var t in texts) {

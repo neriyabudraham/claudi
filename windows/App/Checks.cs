@@ -28,7 +28,7 @@ sealed partial class Checks(Stage stage, string folder, string shots, Cloud clou
 
   public async Task<int> Run(string file, bool brain, string? clips) {
     Directory.CreateDirectory(shots); var t = Stopwatch.StartNew(); var hearing = clips != null; if (!hearing) stage.Agent.Store.Set("ear", true); // the hearing is not offered in the middle of the others
-    foreach (var (name, f) in hearing ? new (string, Func<Task>)[] { ("download", Download), ("hearing", () => Hearing(clips!)), ("voice", () => Voice(clips!, brain)) } : new (string, Func<Task>)[] { ("body", Look), ("windows", Windows), ("hands", Hand), ("shell", Shell), ("keys", Keys), ("settings", Panel), ("account", Mine), ("tools", Kit), ("claude", brain ? Claude : () => Task.CompletedTask) })
+    foreach (var (name, f) in hearing ? new (string, Func<Task>)[] { ("download", Download), ("hearing", () => Hearing(clips!)), ("voice", () => Voice(clips!, brain)) } : new (string, Func<Task>)[] { ("body", Look), ("windows", Windows), ("hands", Hand), ("shell", Shell), ("keys", Keys), ("settings", Panel), ("account", Mine), ("tools", Kit), ("pages", Pages), ("claude", brain ? Claude : () => Task.CompletedTask) })
       try { await f(); } catch (Exception e) { Is(name + " ran to its end", false, e.ToString()); Shot("wrong-" + name); }
     var log = Log.Path != null && File.Exists(Log.Path) ? File.ReadAllText(Log.Path) : ""; Is("nothing crashed", !log.Contains("crash:") && !log.Contains("window:"), log);
     File.WriteAllText(file, Json.Write(new Dictionary<string, object?> { ["good"] = (double)all.Cast<Dictionary<string, object?>>().Count(c => c["ok"] is true), ["bad"] = (double)bad, ["seconds"] = Math.Round(t.Elapsed.TotalSeconds, 1), ["checks"] = all, ["log"] = log })); return bad;

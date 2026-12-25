@@ -27,7 +27,7 @@ public sealed class Agent : IDisposable {
     Runs.Finished += note => q.Post(() => { if (!Brain.Busy) { Begin(); Talk.Alone(); } used = true; Brain.Say(note); });
   }
   public void Start() => q.Post(Brain.Start);
-  public void Dispose() { Tools.Stop(); Runs.EndAll(); mcp.Dispose(); Hub.Dispose(); var done = new System.Threading.ManualResetEventSlim(); q.Post(() => { if (Brain.Busy) Store.Shared.Answered(text.ToString()); Brain.Dispose(); done.Set(); }); done.Wait(2000); Store.Shared.Flush(); }
+  public void Dispose() { Tools.Stop(); Runs.EndAll(); mcp.Dispose(); Hub.Dispose(); Tools.Pages?.Dispose(); var done = new System.Threading.ManualResetEventSlim(); q.Post(() => { if (Brain.Busy) Store.Shared.Answered(text.ToString()); Brain.Dispose(); done.Set(); }); done.Wait(2000); Store.Shared.Flush(); }
 
   void Begin() { text.Clear(); used = nudged = any = false; Busy?.Invoke(true); }
   /// <summary>The user's own words. In the middle of work they join it.</summary>
@@ -62,7 +62,7 @@ public sealed class Agent : IDisposable {
     var last = Last(); var hanging = Runs.Going.Count == 0 && (used && !any || any && Conversation.Promises(last));
     if (hanging && !nudged && !stopping) { nudged = true; Log.Write("agent: ended without an answer, asked to go on"); Brain.Say(Nudge); return; }
     if (used && !any && !stopping && Runs.Going.Count == 0) { text.Append("\n" + Silent); Show(); }
-    stopping = false; Keep("Claudi", text.ToString().Trim()); Store.Shared.Answered(text.ToString()); Talk.Ended(text.ToString()); Busy?.Invoke(false);
+    stopping = false; Keep("Claudi", text.ToString().Trim()); Store.Shared.Answered(text.ToString()); Talk.Ended(text.ToString()); Tools.Pages?.Drop(); Busy?.Invoke(false);
   }
 
 }
