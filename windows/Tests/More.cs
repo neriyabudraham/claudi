@@ -59,7 +59,7 @@ static partial class Tests {
     var m = await o.Ask("מה חדש"); Is(m.Contains("שמעתי") && m.Contains("«מהר»") && m.Contains("תשובה מהירה"), "Claude hears of it with the next words: " + m); m = await o.Ask("מה חדש"); Is(m == "כלום", "only once: " + m);
     await o.Ask("עוזר מהר להחזיר"); Is(await Till(() => o.Said.EndsWith("קיבלתי: תשובה מהירה"), 20) && told.Count == 1, "an answer that comes back goes on with the work: " + o.Said); await Till(() => !o.Busy, 5);
     m = await o.Ask("חמישה"); Is(m.Contains("waits in line") && o.A.Going.Count == 5, "four at work and one in line: " + m); Is(await o.Ask("שלום") == "שלום לך" && o.A.Going.Count > 0, "and Claudi is free for the user meanwhile");
-    var files = Directory.GetDirectories(Path.Combine(home, "help", "run")).Length; Is(files == 4, "each with a place of its own: " + files); Is(await Till(() => told.Count == 6, 40) && await Till(() => o.A.Going.Count == 0, 5), "all five answered: " + string.Join("|", told.Select(x => x.Title)));
+    var files = 0; await Till(() => (files = Directory.GetDirectories(Path.Combine(home, "help", "run")).Length) == 4, 10); Is(files == 4, "each with a place of its own: " + files); Is(await Till(() => told.Count == 6, 40) && await Till(() => o.A.Going.Count == 0, 5), "all five answered: " + string.Join("|", told.Select(x => x.Title)));
     Is(told.Select(x => x.Title).Distinct().Count() == 6, "the same title twice gets a number");
     await o.Ask("עוזר תקיעה"); Is((await o.Ask("עצור עוזרים")).Contains("stopped: תקיעה") && o.A.Going.Count == 0, "stopped by its title: " + o.Said); await o.Ask("עוזר תקיעה"); var w = Stopwatch.StartNew(); o.A.Rest(); Is(o.A.Going.Count == 0 && w.ElapsedMilliseconds < 2000, "and by the user"); await Task.Delay(400); Is(told.Count == 6, "one that was stopped says nothing");
     await o.Ask("עוזר שתיקה"); Is(await Till(() => told.Count == 7, 20) && told.Last().Text.StartsWith("לא הצלחתי לסיים"), "one without an answer says so: " + told.Last().Text);
@@ -111,7 +111,7 @@ static partial class Tests {
       if (s.StartsWith("משימה: ")) {
         switch (s.Substring(7).Split('\n')[0]) {
           case "מהר": Say("אני בודק"); Tool("remember", D(("fact", "אוהב תה"))); Say("תשובה מהירה"); break;
-          case "לאט": Thread.Sleep(900); Say("גמרתי"); break;
+          case "לאט": Thread.Sleep(3000); Say("גמרתי"); break;
           case "תקיעה": cut.Wait(20000); break;
           case "נפילה": Say("מתחיל"); return 7;
           case "מבט": Say(Tool("look", [])); break;
