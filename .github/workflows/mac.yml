@@ -39,6 +39,8 @@ jobs:
         run: sleep 12; pgrep -x Claudi; mkdir -p out/pictures; (screencapture -x out/pictures/screen.png &); sleep 5; pkill -x Claudi
       - name: Checks
         run: out/Claudi.app/Contents/MacOS/Claudi --check
+      - name: The mouse, for real
+        run: mkdir -p out/pictures; out/Claudi.app/Contents/MacOS/Claudi --mouse | tee out/pictures/mouse.txt; exit ${PIPESTATUS[0]}
       - name: Pictures
         if: always()
         run: mkdir -p out/pictures && out/Claudi.app/Contents/MacOS/Claudi --render out/pictures --settings --fine
