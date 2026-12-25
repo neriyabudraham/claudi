@@ -192,12 +192,14 @@ public sealed class Hands : IHands {
   }
   void App(string name, CancellationToken stop) {
     name = name.Trim(); if (name.Length == 0) throw new Halt("the step needs an app or a url"); var also = Apps.Known(name); var before = Win.Open();
-    foreach (var h in before) if (new[] { name, also }.Any(w => w is { Length: > 2 } && !w.Contains(":") && Is(h, w))) { if (Win.Raise(h)) { Nap(120, stop); return; } }
+    foreach (var h in before) if (new[] { name, also }.Any(w => w is { Length: > 2 } && !w.Contains(":") && Is(h, w))) { if (Hold(h, stop)) return; }
     if (!Apps.Start(name, also, out var near)) throw new Halt("there is no program named \"" + name + "\" here" + (near.Count > 0 ? "; similar ones: " + string.Join(", ", near) : ""));
     var t = Stopwatch.StartNew(); var had = new HashSet<IntPtr>(before);
-    while (t.Elapsed.TotalSeconds < 20) { Nap(120, stop); var h = Win.Open().FirstOrDefault(w => !had.Contains(w)); if (h != IntPtr.Zero) { Nap(200, stop); if (Win.Alive(h)) { Win.Raise(h); return; } } }
+    while (t.Elapsed.TotalSeconds < 20) { Nap(120, stop); var h = Win.Open().FirstOrDefault(w => !had.Contains(w)); if (h != IntPtr.Zero) { Nap(200, stop); if (Win.Alive(h)) { if (!Hold(h, stop)) notes.Add("(it opened, and Windows keeps another window in front of it)"); return; } } }
     notes.Add("(the program was started, and no new window appeared yet)");
   }
+  /// <summary>In front, and still there a moment later: the search of Windows sometimes comes up over a program that just opened.</summary>
+  static bool Hold(IntPtr h, CancellationToken stop) { for (var i = 0; i < 4; i++) { var up = Win.Raise(h); Nap(up ? 180 : 300, stop); if (up && Win.Foreground == h) return true; if (!Win.Alive(h)) return false; if (Win.Owner(Win.Foreground) == Win.Owner(h)) return true; } return false; }
   static bool Is(IntPtr h, string w) => string.Equals(Win.App(h), w, StringComparison.OrdinalIgnoreCase) || string.Equals(System.IO.Path.GetFileNameWithoutExtension(Win.Exe(Win.Owner(h))), w, StringComparison.OrdinalIgnoreCase) || Win.Title(h).EndsWith(w, StringComparison.OrdinalIgnoreCase);
   static readonly string[] browsers = ["chrome", "msedge", "firefox", "brave", "opera", "vivaldi"];
   static bool Browser(IntPtr h) => h != IntPtr.Zero && Array.IndexOf(browsers, System.IO.Path.GetFileNameWithoutExtension(Win.Exe(Win.Owner(h))).ToLowerInvariant()) >= 0;

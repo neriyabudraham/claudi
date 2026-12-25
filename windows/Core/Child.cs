@@ -20,7 +20,8 @@ public sealed class Child : IDisposable {
 
   /// <param name="keep">true: what it opened goes on living after it. false: everything ends with it, and with Claudi.</param>
   public Child(string file, IEnumerable<string> args, string folder, bool keep, Dictionary<string, string>? env = null) {
-    p.StartInfo = new ProcessStartInfo(file, Line(args)) {
+    var batch = Windows && Path.GetExtension(file).ToLowerInvariant() is ".cmd" or ".bat";
+    p.StartInfo = new ProcessStartInfo(batch ? Path.Combine(Environment.SystemDirectory, "cmd.exe") : file, batch ? Batch(file, args) : Line(args)) {
       UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
       StandardOutputEncoding = new UTF8Encoding(false), StandardErrorEncoding = new UTF8Encoding(false), WorkingDirectory = folder,
     };
@@ -64,8 +65,12 @@ public sealed class Child : IDisposable {
 
   /// <summary>One command line that the other side reads back as exactly these arguments.</summary>
   public static string Line(IEnumerable<string> args) => string.Join(" ", args.Select(Quote));
-  static string Quote(string a) {
-    if (a.Length > 0 && a.IndexOfAny([' ', '\t', '\n', '\v', '"']) < 0) return a;
+  /// <summary>The same for a command file, which only cmd can run: its own signs are held back, so that an argument stays an argument.</summary>
+  public static string Batch(string file, IEnumerable<string> args) => "/d /s /c \"" + string.Join(" ", args.Select(a => Quote(a, true)).Prepend("\"" + file + "\"").Select(Hold)) + "\"";
+  static string Hold(string s) { var b = new StringBuilder(); foreach (var c in s) { if ("()[]%!^\"`<>&|;, *?".IndexOf(c) >= 0) b.Append('^'); b.Append(c); } return b.ToString(); }
+  static string Quote(string a) => Quote(a, false);
+  static string Quote(string a, bool always) {
+    if (!always && a.Length > 0 && a.IndexOfAny([' ', '\t', '\n', '\v', '"']) < 0) return a;
     var b = new StringBuilder("\""); var slashes = 0;
     foreach (var c in a) {
       if (c == '\\') { slashes++; continue; }

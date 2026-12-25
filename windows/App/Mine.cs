@@ -17,7 +17,7 @@ using Microsoft.Win32;
 namespace Claudi;
 
 /// <summary>The browser ends a sign-in by opening claudi://linked. Windows starts the program with it, and that start hands it to the Claudi that is already running.</summary>
-static class Link {
+static class OwnLink {
   const string Scheme = @"Software\Classes\claudi"; [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
   static string At(string folder) => Path.Combine(folder, "link");
   public static void Register() {
@@ -46,7 +46,7 @@ public sealed partial class Stage {
   void Meet() { if (!store.Shared.Joined || (DateTime.UtcNow - met).TotalSeconds < 15) return; met = DateTime.UtcNow; store.Shared.Sync(); }
 
   public void Enter() {
-    told = ""; Link.Register(); var to = me.Begin(Environment.MachineName);
+    told = ""; OwnLink.Register(); var to = me.Begin(Environment.MachineName);
     try { Browse(to); } catch (Exception e) { Log.Write("account: " + e.Message); me.Give(); told = "הדפדפן לא נפתח. אפשר לנסות שוב."; }
   }
   /// <summary>The browser came back. Any page can open such an address, so one that nobody waits for opens no window.</summary>

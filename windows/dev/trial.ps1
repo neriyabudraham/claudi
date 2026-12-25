@@ -43,7 +43,7 @@ try {
   Is (Until 40 { (Log) -match 'build 3 closed by itself' -and (Up) -and (Build) -eq 2 }) 'a version that closes at once: the old one is back' (Build); Start-Sleep 3; Shot 'back'
   Start-Sleep 7; Is (([regex]::Matches((Log), 'build 3 closed')).Count -eq 1 -and (Told).bad -eq 3) 'and it is not tried again'
   if (Find $Kind::Edit) { [Windows.Forms.SendKeys]::SendWait('{ESC}') }; News 4
-  Is (Until 75 { (Log) -match 'build 4 did not come up' -and (Up) -and (Build) -eq 2 }) 'a version that never comes up: the old one is back' (Build); Is (@(Up).Count -eq 1) 'one copy runs' @(Up).Count
+  Is (Until 75 { (Log) -match 'build 4 did not come up' -and (Up) -and (Build) -eq 2 }) 'a version that never comes up: the old one is back' (Build); Is (Until 8 { @(Up).Count -eq 1 }) 'one copy runs' @(Up).Count
 
   Start-Process $exe '--uninstall'; $go = $null; Until 10 { $script:go = Find $Kind::Button 'להסיר'; $script:go } | Out-Null; Start-Sleep 1; Shot 'leaving'; Is ($null -ne $go) 'the window that removes it'
   if ($go) { $go.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }

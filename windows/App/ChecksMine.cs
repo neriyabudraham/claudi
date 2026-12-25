@@ -55,7 +55,7 @@ sealed partial class Checks {
     Is("a long answer opens", await Press("להציג הכול: בקשה מספר 9") && Has("סוף")); Shot("history"); Is("there is more", await Press("להציג עוד") && Has("בקשה מספר 1")); Is("one is deleted", await Press("למחוק: בקשה מספר 5") && !s.Turns.Any(t => t.Asked == "בקשה מספר 5") && !Has("בקשה מספר 5"));
     Is("all of it only after a question", await Press("מחיקת כל ההיסטוריה") && s.Turns.Count == 8 && Has("בכל המכשירים") && await Press("למחוק הכול") && s.Turns.Count == 0 && Has("אין עדיין בקשות."), "" + s.Turns.Count);
     Is("leaving takes a question too", await Press("ניתוק המחשב הזה") && s.Joined && await Press("לנתק") && await Until(() => !s.Joined && Has("בלי חשבון הכול נשאר"), 5)); Is("and what was here stays", s.Texts(What.Notes).Contains("נשמר במחשב אחר")); Is("the key is gone", !System.IO.File.Exists(System.IO.Path.Combine(folder, "account.key")));
-    var calls = cloud.Calls.Count; stage.Linked("claudi://linked?code=right&state=x"); await Task.Delay(300); Is("an answer nobody asked for does nothing", !s.Joined && cloud.Calls.Count == calls); s.WipeNotes(); w.Close(); Link.Unregister();
+    var calls = cloud.Calls.Count; stage.Linked("claudi://linked?code=right&state=x"); await Task.Delay(300); Is("an answer nobody asked for does nothing", !s.Joined && cloud.Calls.Count == calls); s.WipeNotes(); w.Close(); OwnLink.Unregister();
   }
   static List<T> Every<T>(DependencyObject from) where T : DependencyObject { var l = new List<T>(); void Into(DependencyObject o) { for (var i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) { var c = VisualTreeHelper.GetChild(o, i); if (c is T t) l.Add(t); Into(c); } } Into(from); return l; }
 }

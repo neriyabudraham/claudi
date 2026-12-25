@@ -109,7 +109,7 @@ public sealed class Shared {
   /// <summary>The user asked for something. more: it was added to a request that is still being worked on.</summary>
   public void Said(string s, bool more) {
     var t = Tidy(s, 2000); if (t.Length == 0) return;
-    lock (l) { if (open?.Asked == t) return; if (more && open != null) open = open with { Asked = open.Asked + "\n" + t }; else { Shelve(); open = new(Guid.NewGuid().ToString(), Now(), t); } }
+    lock (l) { if (open?.Asked == t) return; if (more && open != null) open = open with { Asked = open.Asked + "\n" + t }; else { Shelve(); open = new(Guid.NewGuid().ToString(), Math.Max(Now(), past.Count > 0 && past[0].At < Now() + 1000 ? past[0].At + 1 : 0), t); } }
   }
   /// <summary>The end of a turn. asked: the words it began with; a turn that a background job's answer began belongs to the request the job was started for.</summary>
   public void Answered(string s, string asked = "") => Close(s, asked, true);

@@ -22,8 +22,8 @@ static class Program {
     Log.Path = Path.Combine(folder, "claudi.log"); if (args.Contains("--uninstall")) { var gone = Home.Remove(args.Contains("--quiet")); Win.End(gone); return gone; }
     if (check == null && About.Build > 0 && !Home.Here && Home.Settle()) return 0;
     var fresh = Of("--fresh"); var back = args.Contains("--back"); var tail = check != null ? "Check" : "";
-    using var one = new Mutex(false, @"Local\Claudi" + tail); using var call = Home.Call("Claudi" + tail + "Open"); using var quit = Home.Call("Claudi" + tail + "Quit"); if (!Home.Mine(one, fresh != null || back ? 30 : 0)) { Link.Hand(folder, link); call.Set(); return 0; }
-    Link.Take(folder);
+    using var one = new Mutex(false, @"Local\Claudi" + tail); using var call = Home.Call("Claudi" + tail + "Open"); using var quit = Home.Call("Claudi" + tail + "Quit"); if (!Home.Mine(one, fresh != null || back ? 30 : 0)) { OwnLink.Hand(folder, link); call.Set(); return 0; }
+    OwnLink.Take(folder);
     System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
     AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("crash: " + e.ExceptionObject);
     var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown, Resources = Look.Styles() }; app.DispatcherUnhandledException += (_, e) => { Log.Write("window: " + e.Exception); e.Handled = check == null; };
@@ -32,7 +32,7 @@ static class Program {
       var cloud = check != null ? new Cloud() : null; stage = new Stage(folder, cloud);
       if (check != null) { code = await new Checks(stage, folder, Of("--shots") ?? folder, cloud!).Run(check, args.Contains("--brain"), Of("--hear")); app.Shutdown(); return; }
       stage.Start(); if (fresh == null && !back && !args.Contains("--quiet") && stage.Agent.Store.Yes("started")) stage.Open(); stage.Agent.Store.Set("started", true);
-      new Thread(() => { while (true) { var n = WaitHandle.WaitAny([call, quit, over]); if (n == 2) return; app.Dispatcher.BeginInvoke(n == 1 ? new Action(app.Shutdown) : Link.Take(folder) is { } back ? () => stage.Linked(back) : stage.Open); if (n == 1) { Guard(8); return; } } }) { IsBackground = true }.Start();
+      new Thread(() => { while (true) { var n = WaitHandle.WaitAny([call, quit, over]); if (n == 2) return; app.Dispatcher.BeginInvoke(n == 1 ? new Action(app.Shutdown) : OwnLink.Take(folder) is { } back ? () => stage.Linked(back) : stage.Open); if (n == 1) { Guard(8); return; } } }) { IsBackground = true }.Start();
       if (back) stage.Arrived(true); else if (fresh != null) { await Task.Delay(5000); Home.Up(fresh); stage.Arrived(false); }
     };
     app.SessionEnding += (_, _) => app.Shutdown(); app.Run(); over.Set(); Guard(12); stage?.Dispose(); closed = true; one.ReleaseMutex(); Log.Write("closed");
