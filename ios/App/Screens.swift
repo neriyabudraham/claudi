@@ -419,6 +419,7 @@ private struct Joining: View {
 private struct Step: View {
   let title: String, text: String, button: String, go: () async throws -> Void
   var other = "", no: () -> Void = {}
+  @Environment(\.dynamicTypeSize) private var size
   @State private var busy = false
   @State private var trouble: String?
   private func press() {
@@ -430,27 +431,40 @@ private struct Step: View {
       busy = false
     }
   }
+  private var words: some View {
+    VStack(spacing: 14) {
+      Text(title).font(.plex(34, .semibold, .largeTitle)).accessibilityAddTraits(.isHeader)
+      Text(text).font(.plex(18)).foregroundStyle(Paint.dim).lineSpacing(4)
+      if let trouble { Text(trouble).font(.plex(16.5, .semibold)).foregroundStyle(Paint.peach) }
+      Button(action: press) {
+        ZStack {
+          Text(button).opacity(busy ? 0 : 1)
+          if busy { ProgressView().tint(Paint.night) }
+        }.frame(maxWidth: .infinity)
+      }.buttonStyle(Pill(strong: true)).padding(.top, 14).disabled(busy)
+      if !other.isEmpty { Button(action: no) { Text(other).frame(maxWidth: .infinity) }.buttonStyle(Pill()).disabled(busy) }
+    }
+  }
   var body: some View {
     GeometryReader { g in
-      ZStack(alignment: .bottom) {
-        Ball(r: min(120, g.size.height * 0.155), press: press).position(x: g.size.width / 2, y: g.size.height * 0.34)
-        VStack(spacing: 14) {
-          Text(title).font(.plex(34, .semibold, .largeTitle)).accessibilityAddTraits(.isHeader)
-          Text(text).font(.plex(18)).foregroundStyle(Paint.dim).lineSpacing(4)
-          if let trouble { Text(trouble).font(.plex(16.5, .semibold)).foregroundStyle(Paint.peach) }
-          Button(action: press) {
-            ZStack {
-              Text(button).opacity(busy ? 0 : 1)
-              if busy { ProgressView().tint(Paint.night) }
-            }.frame(maxWidth: .infinity)
-          }.buttonStyle(Pill(strong: true)).padding(.top, 14).disabled(busy)
-          if !other.isEmpty { Button(action: no) { Text(other).frame(maxWidth: .infinity) }.buttonStyle(Pill()).disabled(busy) }
-        }.multilineTextAlignment(.center).padding(.horizontal, 30).padding(.bottom, 28).background(alignment: .bottom) {
-          LinearGradient(colors: [.clear, Paint.night.opacity(0.9)], startPoint: .top, endPoint: .center).padding(.top, -50).ignoresSafeArea(
-            edges: .bottom
-          ).allowsHitTesting(false)
+      if size.isAccessibilitySize {
+        // Very large letters: the character stands above the words, and the page scrolls.
+        ScrollView {
+          VStack(spacing: 18) {
+            Ball(r: 58, press: press).padding(.top, 24)
+            words.multilineTextAlignment(.center)
+          }.frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.bottom, 28)
         }
-      }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else {
+        ZStack(alignment: .bottom) {
+          Ball(r: min(120, g.size.height * 0.155), press: press).position(x: g.size.width / 2, y: g.size.height * 0.34)
+          words.multilineTextAlignment(.center).padding(.horizontal, 30).padding(.bottom, 28).background(alignment: .bottom) {
+            LinearGradient(colors: [.clear, Paint.night.opacity(0.9)], startPoint: .top, endPoint: .center).padding(.top, -50).ignoresSafeArea(
+              edges: .bottom
+            ).allowsHitTesting(false)
+          }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
     }.onAppear {
       Pulse.shared.mood = .speaking
       Pulse.shared.wakes += 1
