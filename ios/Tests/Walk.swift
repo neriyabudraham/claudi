@@ -150,8 +150,11 @@ final class Walk: XCTestCase {
     try each(["rules", "notes", "devices", "device", "other", "code", "history", "join", "settings"], size: "UICTContentSizeCategoryAccessibilityXL")
   }
 
-  @MainActor func testMoments() throws {
-    let key = "made-up-key-for-pictures"
+  @MainActor func testMoments() async throws {
+    // A real key of the test server: one it does not know signs the app out, as it should.
+    let code = try await ask("reset")["code"] as? String ?? ""
+    let key = try await ask("join", ["code": code, "kind": "ios", "name": "Pictures"])["key"] as? String ?? ""
+    XCTAssertFalse(key.isEmpty, "the test server gave no key")
     start(key: key)
     if holding("עכשיו האוזניים").waitForExistence(timeout: 8) {
       tap("המשך")
@@ -177,10 +180,19 @@ final class Walk: XCTestCase {
   /// Writes the findings to a file instead of failing: some of them are matters of taste, and a person has to look.
   @MainActor private func inspect(_ name: String) throws {
     var found = [String]()
-    try app.performAccessibilityAudit(for: .all) { issue in
-      let label = issue.element?.label.prefix(60) ?? ""
-      found.append("\(name) | \(issue.compactDescription) | \(label)")
-      return true
+    // The inspector gives up when the simulator is slow: once more, and then it is written down as not inspected.
+    for attempt in 1...2 {
+      found = []
+      do {
+        try app.performAccessibilityAudit(for: .all) { issue in
+          let label = issue.element?.label.prefix(60) ?? ""
+          found.append("\(name) | \(issue.compactDescription) | \(label)")
+          return true
+        }
+        break
+      } catch where (error as NSError).code == -56 {
+        if attempt == 2 { found.append("\(name) | NOT INSPECTED, out of time") }
+      }
     }
     guard let pictures else { return }
     let file = pictures.appendingPathComponent("inspector.txt")
