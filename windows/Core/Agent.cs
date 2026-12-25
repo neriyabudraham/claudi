@@ -8,16 +8,16 @@ using System.Text;
 namespace Claudi;
 
 public sealed class Agent : IDisposable {
-  public readonly Store Store; public readonly Conversation Talk = new(); public readonly Runs Runs; public readonly Tools Tools; public readonly Brain Brain; readonly Mcp mcp; readonly Turns q = new();
+  public readonly Store Store; public readonly Conversation Talk = new(); public readonly Runs Runs; public readonly Tools Tools; public readonly Brain Brain; public readonly Links Hub; readonly Mcp mcp; readonly Turns q = new();
   readonly StringBuilder text = new(); readonly List<string> past = []; bool used, nudged, any, stopping;
   /// <summary>All of these come one at a time, not on the thread of the window.</summary>
   public event Action<string>? Text, Doing, Trouble; public event Action<bool>? Busy; public event Action? Released, Missing;
   public const string Silent = "עצרתי באמצע, וקלוד לא אמר למה. אם כותבים ״תמשיך״, אני חוזר לזה.";
   const string Nudge = "[You stopped without telling the user anything. If what they asked for is not finished, go on with it now, to the end, without asking them whether to. If it is finished, say in one short sentence what came of it. If something stops you, say exactly what.]";
 
-  public Agent(string folder, string home, string windows, IHands hands) {
-    Store = new(folder); Runs = new(home); Tools = new(Store, Talk, Runs, hands); mcp = new(Tools.List, Tools.Call);
-    mouse = Pointer.Of(Store); Tools.Kept += () => q.Post(() => known = Held()); Brain = new(q, Path.Combine(folder, "run")) { Url = $"http://127.0.0.1:{mcp.Port}/mcp?lane=main", Key = mcp.Key, Working = () => Tools.Working, Model = () => Store.Text("model", "claude-opus-5-6"), System = () => { known = Held(); return Prompt.System(Store, windows, DateTime.Now) + Past(); } };
+  public Agent(string folder, string home, string windows, IHands hands, Links hub) {
+    Hub = hub;     Store = new(folder); Runs = new(home); Tools = new(Store, Talk, Runs, hands) { Hub = hub }; mcp = new(Tools.List, Tools.Call);
+    mouse = Pointer.Of(Store); Tools.Kept += () => q.Post(() => known = Held()); Brain = new(q, Path.Combine(folder, "run")) { Url = $"http://127.0.0.1:{mcp.Port}/mcp?lane=main", Key = mcp.Key, Working = () => Tools.Working, Model = () => Store.Text("model", "claude-opus-5-6"), System = () => { known = Held(); card = Hub.Card(); return Prompt.System(Store, windows, DateTime.Now) + Tools.About(Hub) + Past(); } };
     Brain.Word += w => { if (w == "\n" && (text.Length == 0 || text[text.Length - 1] == '\n')) return; text.Append(w); if (w.Trim().Length > 0) any = true; Show(); };
     Brain.Tool += n => { used = true; any = false; Doing?.Invoke(n); };
     Brain.Done += End; Brain.Missing += () => { Missing?.Invoke(); Busy?.Invoke(false); };
@@ -27,16 +27,17 @@ public sealed class Agent : IDisposable {
     Runs.Finished += note => q.Post(() => { if (!Brain.Busy) { Begin(); Talk.Alone(); } used = true; Brain.Say(note); });
   }
   public void Start() => q.Post(Brain.Start);
-  public void Dispose() { Tools.Stop(); Runs.EndAll(); mcp.Dispose(); var done = new System.Threading.ManualResetEventSlim(); q.Post(() => { if (Brain.Busy) Store.Shared.Answered(text.ToString()); Brain.Dispose(); done.Set(); }); done.Wait(2000); Store.Shared.Flush(); }
+  public void Dispose() { Tools.Stop(); Runs.EndAll(); mcp.Dispose(); Hub.Dispose(); var done = new System.Threading.ManualResetEventSlim(); q.Post(() => { if (Brain.Busy) Store.Shared.Answered(text.ToString()); Brain.Dispose(); done.Set(); }); done.Wait(2000); Store.Shared.Flush(); }
 
   void Begin() { text.Clear(); used = nudged = any = false; Busy?.Invoke(true); }
   /// <summary>The user's own words. In the middle of work they join it.</summary>
-  Mice mouse;
+  Mice mouse; string card = "";
   public void Ask(string s) => q.Post(() => {
     s = s.Trim(); if (s.Length == 0) return; Talk.Said(s, !Brain.Busy); Store.Shared.Said(s, Brain.Busy); Keep("User", s);
     if (!Brain.Busy) Begin(); else { text.Clear(); nudged = false; }
     // The rules were given when the conversation began; a choice that changed since then goes with the next words.
     var m = Pointer.Of(Store); var news = News(); if (m != mouse) { mouse = m; news = Pointer.Rule(m) + (news.Length > 0 ? "\n" + news : ""); }
+    var c = Hub.Card(); if (c != card) { card = c; news += (news.Length > 0 ? "\n" : "") + (c.Length > 0 ? "the connected tools have changed. Now they are:\n" + c : "no service is connected any more"); }
     if (news.Length > 0) s = "(From the settings of Claudi, not the user's words: " + news + ")\n\n" + s;
     Brain.Say(s);
   });

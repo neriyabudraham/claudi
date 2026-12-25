@@ -19,7 +19,7 @@ public sealed partial class Stage : IDisposable {
   static readonly (string Id, string Name)[] Models = [("claude-opus-5-6", "Opus 5.6, הכי חכם"), ("claude-sonnet-5-6", "Sonnet 5.6, מאוזן"), ("claude-haiku-5-5", "Haiku 5.5, הכי מהיר")];
 
   public Stage(string folder, System.Net.Http.HttpMessageHandler? by = null) {
-    Agent = new(folder, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Version(), Hands); store = Agent.Store;
+    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); Agent = new(folder, home, Version(), Hands, Services(folder)); store = Agent.Store; Equip(home);
     Sound = new(store, folder); Ball = new(store); Card = new(Ball, Look.Font(folder)); Ball.Show(); Win.Mine = [Ball.Handle, Card.Handle];
     rest = new() { Interval = TimeSpan.FromMinutes(3) }; rest.Tick += (_, _) => { rest.Stop(); if (!busy && !Card.IsVisible) Ball.Body.Mood = Mood.Asleep; };
     tray = new(Open) { Items = Menu }; Keys = new(Press);
@@ -41,7 +41,7 @@ public sealed partial class Stage : IDisposable {
     Hands.Chosen = () => Pointer.Of(store); Hands.Calm = Body.Calm; Ball.Body.Mood = Mood.Ready; Belong(folder, by);
   }
   void On(Action f) => ui.BeginInvoke(f);
-  public void Start() { Agent.Start(); Sound.Start(); Watch(); Meet(); if (store.Yes("met")) return; store.Set("met", true); Card.Asked(""); Card.Answer("היי, אני קלודי. כותבים לי מה צריך, ואני עושה את זה במחשב. פותחים אותי בלחיצה עליי" + (Keys.Name.Length > 0 ? " או ב-\u2066" + Keys.Name + "\u2069" : "") + "."); }
+  public void Start() { Agent.Start(); hub.Warm(); Sound.Start(); Watch(); Meet(); if (store.Yes("met")) return; store.Set("met", true); Card.Asked(""); Card.Answer("היי, אני קלודי. כותבים לי מה צריך, ואני עושה את זה במחשב. פותחים אותי בלחיצה עליי" + (Keys.Name.Length > 0 ? " או ב-\u2066" + Keys.Name + "\u2069" : "") + "."); }
 
   // ---- the user
   public void Open() { rest.Stop(); Meet(); Sound.Open(); if (Offered) Hear(false); if (!busy && Ball.Body.Mood != Mood.Trouble) Ball.Body.Mood = Mood.Listening; Card.Write(); }
@@ -63,7 +63,7 @@ public sealed partial class Stage : IDisposable {
   void Hark() { Card.Status("מקשיב…", false); if (Ball.Body.Mood != Mood.Trouble) Ball.Body.Mood = Mood.Listening; }
   void Calm() { calm?.Stop(); calm = new() { Interval = TimeSpan.FromSeconds(6) }; calm.Tick += (_, _) => { calm.Stop(); if (!busy && Ball.Body.Mood == Mood.Trouble) Ball.Body.Mood = Mood.Ready; }; calm.Start(); }
   static string Doing(string tool) => tool.Split(["__"], StringSplitOptions.None).Last() switch {
-    "act" => "עובד על המסך…", "look" => "קורא את החלון…", "shell" => "מריץ פקודה…", "remember" => "שומר לזיכרון…", "release" => "מסיים…", "WebSearch" => "מחפש ברשת…", "WebFetch" => "קורא דף ברשת…", _ => "עובד…",
+    "act" => "עובד על המסך…", "look" => "קורא את החלון…", "shell" => "מריץ פקודה…", "remember" => "שומר לזיכרון…", "release" => "מסיים…", "use" => "עובד ברקע…", "tools" => "מחפש כלי…", "WebSearch" => "מחפש ברשת…", "WebFetch" => "קורא דף ברשת…", _ => "עובד…",
   };
 
   // ---- Claude Code and its account

@@ -32,13 +32,13 @@ public sealed partial class Stage {
       at = stage; Title = "קלודי, הגדרות"; FlowDirection = FlowDirection.RightToLeft; Background = Look.Floor; Foreground = Look.Ink; FontFamily = Look.Font(at.store.Folder); FontSize = 15.5; UseLayoutRounding = true;
       var room = SystemParameters.WorkArea; Width = Math.Min(580, room.Width - 20); Height = Math.Min(760, room.Height - 30); MinWidth = 340; MinHeight = 320; WindowStartupLocation = WindowStartupLocation.CenterScreen;
       using (var s = typeof(Stage).Assembly.GetManifestResourceStream("claudi.ico")) if (s != null) Icon = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-      Mouse(); if (at.Sound.Can) Voices(); Lines(true); Lines(false); Past(); Mine(); Account(); Program(); Foot();
-      Content = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+      into = page; Mouse(); if (at.Sound.Can) Voices(); Kit(); Services(); Lines(true); Lines(false); Past(); Mine(); Account(); Program(); Foot();
+      Content = view = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
       SourceInitialized += (_, _) => { var h = new WindowInteropHelper(this).Handle; Win.Dark(h); Win.Mine = [at.Ball.Handle, at.Card.Handle, h]; };
       // While Claudi works on the screen this window is not in its way.
       void Aside(bool on) => Dispatcher.BeginInvoke(() => { if (on && !demo) WindowState = WindowState.Minimized; }); at.Hands.Using += Aside;
       each.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) Fresh(); }; each.Start(); Activated += (_, _) => { Who(); at.Meet(); Fresh(); }; Closed += (_, _) => { each.Stop(); at.Hands.Using -= Aside; };
-      PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } }; Fresh();
+      PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; if (view.Content == tools) Turn(false); else Close(); } }; Fresh();
     }
     public void Up() { if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); }
     internal void Fresh() { foreach (var f in fresh) f(); }
@@ -47,7 +47,7 @@ public sealed partial class Stage {
     static TextBlock Words(string s, double size, Brush color, double under = 0, bool bold = false) => new() { Text = s, FontSize = size, Foreground = color, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, under), FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal };
     StackPanel Block(string title, string? line = null) {
       var inner = new StackPanel(); var t = Words(title, 18, Look.Ink, line == null ? 10 : 2, true); inner.Children.Add(t); if (line != null) inner.Children.Add(Words(line, 15, Look.Dim, 10));
-      page.Children.Add(new Border { Background = Look.Weak, CornerRadius = new(16), Padding = new(18, 15, 18, 16), Margin = new(0, 0, 0, 14), Child = inner }); return inner;
+      into.Children.Add(new Border { Background = Look.Weak, CornerRadius = new(16), Padding = new(18, 15, 18, 16), Margin = new(0, 0, 0, 14), Child = inner }); return inner;
     }
     static StackPanel Row(params Button[] all) { var r = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 8, 0, 0) }; foreach (var b in all) { b.Margin = new(0, 0, 10, 0); r.Children.Add(b); } return r; }
     static StackPanel Two(string title, string why) { var s = new StackPanel(); s.Children.Add(Words(title, 16, Look.Ink)); if (why.Length > 0) s.Children.Add(Words(why, 14, Look.Dim)); return s; }

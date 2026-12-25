@@ -20,7 +20,7 @@ static partial class Tests {
   sealed class One : IDisposable {
     public readonly Agent A; readonly BlockingCollection<string> trouble = []; string text = ""; public string Said => text; public bool Busy; public int Missing; readonly SemaphoreSlim ended = new(0);
     public One(string home, string name, string mode = "") {
-      var folder = Path.Combine(home, name); A = new Agent(folder, home, "11", new NoHands()); File.WriteAllText(Path.Combine(folder, "mode"), mode);
+      var folder = Path.Combine(home, name); A = new Agent(folder, home, "11", new NoHands(), new Links(folder, new LinkKeys(Path.Combine(folder, "keys"), x => x, x => x))); File.WriteAllText(Path.Combine(folder, "mode"), mode);
       A.Brain.Find = () => (Environment.ProcessPath!, [.. Environment.ProcessPath!.Contains("Tests") ? Array.Empty<string>() : [typeof(Tests).Assembly.Location], "--claude", Path.Combine(folder, "mode")]);
       A.Text += s => text = s; A.Trouble += s => trouble.Add(s); A.Missing += () => { Missing++; ended.Release(); }; A.Busy += b => { Busy = b; if (!b) ended.Release(); };
     }
