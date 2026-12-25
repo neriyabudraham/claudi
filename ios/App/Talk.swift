@@ -51,6 +51,8 @@ import SwiftUI
   @ObservationIgnored private let door = DispatchQueue(label: "mic door", qos: .userInteractive)  // opening the microphone takes a moment, and the ball must not freeze meanwhile
   #if DEBUG
   @ObservationIgnored var pretend = false  // the simulator: no microphone
+  #else
+  @ObservationIgnored let pretend = false
   #endif
 
   init() {
