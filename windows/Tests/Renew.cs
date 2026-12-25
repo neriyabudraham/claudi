@@ -36,7 +36,7 @@ static partial class Tests {
     using (var stop = new CancellationTokenSource()) { stop.Cancel(); Is((await New().Fetch(news, to, _ => { }, stop.Token))?.StartsWith("עצרתי") == true && !File.Exists(to), "stopped"); }
 
     string Files() => string.Join(" ", Directory.GetFiles(dir).Select(f => Path.GetFileName(f) + "=" + File.ReadAllText(f)).OrderBy(x => x, StringComparer.Ordinal));
-    File.WriteAllText(to, "two"); Swap.In(me); Is(Files() == "Claudi.exe=two Claudi.old.exe=one", "in its place: " + Files()); Swap.Back(me); Is(Files() == "Claudi.bad.exe=two Claudi.exe=one", "and back: " + Files()); Swap.Tidy(me); Is(Files() == "Claudi.exe=one", "tidy: " + Files());
+    File.WriteAllText(to, "two"); Swap.In(me); Is(Files() == "Claudi.exe=two Claudi.old.exe=one", "in its place: " + Files()); Swap.Back(me); Is(Files() == "Claudi.bad.exe=two Claudi.exe=one", "and back: " + Files()); var all = Swap.Tidy(me); Is(all && Files() == "Claudi.exe=one", "tidy: " + Files());
     var failed = false; try { Swap.In(me); } catch (IOException) { failed = true; } Is(failed && Files() == "Claudi.exe=one", "no new file: the old one stays: " + Files()); failed = false; try { Swap.Back(me); } catch (IOException) { failed = true; } Is(failed && Files() == "Claudi.exe=one", "nothing to go back to: " + Files());
 
     foreach (var s in new[] { "תעדכן את עצמך", "קלודי, תתעדכן", "היי קלודי תעדכן את עצמך", "תעדכן גרסה", "תעדכן לי את קלודי", "תשדרג את עצמך", "תתקין את העדכון", "תעדכן את הגרסה", "תתעדכן לגרסה החדשה", "update yourself", "Update yourself." }) Is(Update.Asked(s) == Update.Word.Go, "to update: " + s);

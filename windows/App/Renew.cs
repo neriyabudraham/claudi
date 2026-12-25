@@ -73,7 +73,7 @@ public sealed partial class Stage {
 
   /// <summary>The first words of a version that just took the place of another, or of the one that came back.</summary>
   public void Arrived(bool back) {
-    var asked = store.Yes("asked"); store.Set("asked", false); var what = store.Text("what"); store.Set("what", ""); if (!back) Swap.Tidy(Home.Exe);
+    var asked = store.Yes("asked"); store.Set("asked", false); var what = store.Text("what"); store.Set("what", ""); _ = Task.Run(async () => { for (var i = 0; i < 60 && !Swap.Tidy(Home.Exe); i++) await Task.Delay(500); });
     var s = back ? "העדכון לא הצליח, ולכן נשארתי בגרסה " + N(About.Version) + "." : "עודכנתי לגרסה " + N(About.Version) + "." + (what.Length > 0 ? "\n" + what : "");
     if (busy) return; Card.Asked(""); Card.Answer(s); if (asked) Sound.Say(s); Card.Leave();
   }

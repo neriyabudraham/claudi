@@ -88,5 +88,6 @@ public static class Swap {
     try { Move(New(exe), exe); } catch { if (had) Move(Old(exe), exe); throw; }
   }
   public static void Back(string exe) { if (!File.Exists(Old(exe))) throw new FileNotFoundException("the old one is gone"); if (File.Exists(exe)) Move(exe, Bad(exe)); Move(Old(exe), exe); }
-  public static void Tidy(string exe) { foreach (var f in new[] { New(exe), New(exe) + ".part", Old(exe), Bad(exe) }) try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+  /// <summary>false while something is still held, as the one before is for a moment after the new one came up.</summary>
+  public static bool Tidy(string exe) { var all = true; foreach (var f in new[] { New(exe), New(exe) + ".part", Old(exe), Bad(exe) }) try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { all = false; } return all; }
 }

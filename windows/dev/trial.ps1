@@ -36,7 +36,7 @@ try {
   Is (@(Up).Count -eq 1) 'one copy runs' @(Up).Count; Is (Until 8 { @(Get-ChildItem (Split-Path $exe)).Count -eq 1 }) 'nothing is left beside it' ((Get-ChildItem (Split-Path $exe)).Name -join ' ')
   Is (Until 8 { (Get-ItemProperty $listed).DisplayVersion -like '*.2' }) 'the list of installed apps knows'
 
-  Copy-Item "$here\Claudi-1.exe" $down -Force; $p = Start-Process $down -PassThru; Is ($p.WaitForExit(10000) -and (Build) -eq 2 -and @(Up).Count -eq 1) 'an older download opens the installed one' (Build)
+  Copy-Item "$here\Claudi-1.exe" $down -Force; $p = Start-Process $down -PassThru; $gone = $p.WaitForExit(10000); Start-Sleep 1; Is ($gone -and (Until 10 { (Build) -eq 2 -and @(Up).Count -eq 1 })) 'an older download opens the installed one' "$gone $(Build) $(@(Up).Count)"
 
   Is (Quit) 'it closes when asked'; $s = Told; $s | Add-Member alone $true -Force; [IO.File]::WriteAllText("$data\settings.json", ($s | ConvertTo-Json)); News 3; Start-Process $exe '--quiet'
   Is (Until 40 { (Log) -match 'build 3 closed by itself' -and (Up) -and (Build) -eq 2 }) 'a version that closes at once: the old one is back' (Build); Start-Sleep 3; Shot 'back'
