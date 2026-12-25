@@ -10,7 +10,7 @@ namespace Claudi;
 
 public static class Look {
   static SolidColorBrush B(byte a, byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromArgb(a, r, g, b)); x.Freeze(); return x; }
-  public static readonly Brush Ink = B(255, 251, 243, 238), Dim = B(255, 206, 186, 177), Night = B(244, 24, 17, 19), Floor = B(255, 24, 17, 19), Line = B(34, 255, 255, 255), Weak = B(30, 255, 255, 255), Coral = B(255, 255, 140, 97), Dark = B(255, 41, 13, 8);
+  public static readonly Brush Ink = B(255, 251, 243, 238), Dim = B(255, 206, 186, 177), Night = B(244, 24, 17, 19), Floor = B(255, 24, 17, 19), Line = B(34, 255, 255, 255), Weak = B(30, 255, 255, 255), Edge = B(70, 255, 255, 255), Coral = B(255, 255, 140, 97), Dark = B(255, 41, 13, 8);
   static FontFamily? font;
   /// <summary>IBM Plex Sans Hebrew, from inside the program.</summary>
   public static FontFamily Font(string folder) {
@@ -31,6 +31,32 @@ public static class Look {
             <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.7"/></Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#FBF3EE"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+      </Style>
+      <Style TargetType="RadioButton">
+        <Setter Property="Foreground" Value="#FBF3EE"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="MinHeight" Value="44"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+          <Border x:Name="b" Background="Transparent" CornerRadius="12" BorderThickness="2" BorderBrush="Transparent" Padding="8,7"><DockPanel>
+            <Grid Width="22" Height="22" VerticalAlignment="Top" Margin="0,1,12,0"><Ellipse x:Name="r" Stroke="#CEBAB1" StrokeThickness="2"/><Ellipse x:Name="d" Width="12" Height="12" Fill="#FF8C61" Visibility="Collapsed"/></Grid>
+            <ContentPresenter VerticalAlignment="Center"/></DockPanel></Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#12FFFFFF"/></Trigger>
+            <Trigger Property="IsChecked" Value="True"><Setter TargetName="d" Property="Visibility" Value="Visible"/><Setter TargetName="r" Property="Stroke" Value="#FF8C61"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#FBF3EE"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+      </Style>
+      <Style TargetType="CheckBox">
+        <Setter Property="Foreground" Value="#FBF3EE"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="MinHeight" Value="44"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+          <Border x:Name="b" Background="Transparent" CornerRadius="12" BorderThickness="2" BorderBrush="Transparent" Padding="8,7"><DockPanel>
+            <Border x:Name="t" DockPanel.Dock="Right" Width="46" Height="26" CornerRadius="13" Background="#24FFFFFF" BorderBrush="#CEBAB1" BorderThickness="2" VerticalAlignment="Center" Margin="12,0,0,0"><Ellipse x:Name="k" Width="16" Height="16" Fill="#CEBAB1" HorizontalAlignment="Left" Margin="3,0"/></Border>
+            <ContentPresenter VerticalAlignment="Center"/></DockPanel></Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#12FFFFFF"/></Trigger>
+            <Trigger Property="IsChecked" Value="True"><Setter TargetName="t" Property="Background" Value="#FF8C61"/><Setter TargetName="t" Property="BorderBrush" Value="#FF8C61"/><Setter TargetName="k" Property="Fill" Value="#290D08"/><Setter TargetName="k" Property="HorizontalAlignment" Value="Right"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#FBF3EE"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate></Setter.Value></Setter>
       </Style>

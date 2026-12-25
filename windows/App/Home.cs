@@ -115,7 +115,7 @@ static class Home {
 sealed class Farewell : Window {
   public bool Yes; public bool All => box.IsChecked == true; readonly CheckBox box;
   public Farewell() {
-    Title = "הסרת קלודי"; FlowDirection = FlowDirection.RightToLeft; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.Height; Width = 440; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Look.Floor; FontFamily = Look.Font(Home.Data); FontSize = 16;
+    Title = "הסרת קלודי"; SourceInitialized += (_, _) => Win.Dark(new System.Windows.Interop.WindowInteropHelper(this).Handle); FlowDirection = FlowDirection.RightToLeft; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.Height; Width = 440; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Look.Floor; FontFamily = Look.Font(Home.Data); FontSize = 16;
     TextBlock Line(string s, double size, System.Windows.Media.Brush b, double under) => new() { Text = s, FontSize = size, Foreground = b, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, under) };
     box = new() { Content = Line("למחוק גם את הזיכרון וההגדרות", 16, Look.Ink, 0), Foreground = Look.Ink, VerticalContentAlignment = VerticalAlignment.Center, Margin = new(0, 0, 0, 22) };
     var go = Look.Button("להסיר", true, () => { Yes = true; Close(); }); var no = Look.Button("להשאיר", false, Close); no.IsCancel = true; go.Margin = new(0, 0, 10, 0);

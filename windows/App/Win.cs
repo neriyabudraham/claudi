@@ -46,6 +46,9 @@ public static class Win {
   [DllImport("user32")] static extern bool CloseDesktop(IntPtr h);
   [DllImport("user32")] public static extern bool RegisterHotKey(IntPtr h, int id, uint mod, uint vk);
   [DllImport("user32")] public static extern bool UnregisterHotKey(IntPtr h, int id);
+  [DllImport("dwmapi")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int size);
+  /// <summary>The title bar in the colour of the window. Windows that does not know it leaves the bar as it was.</summary>
+  public static void Dark(IntPtr h) { var on = 1; if (DwmSetWindowAttribute(h, 20, ref on, 4) != 0) DwmSetWindowAttribute(h, 19, ref on, 4); }
   [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int size);
   [DllImport("dwmapi", EntryPoint = "DwmGetWindowAttribute")] static extern int DwmFrame(IntPtr h, int a, out Box v, int size);
   [DllImport("kernel32", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);

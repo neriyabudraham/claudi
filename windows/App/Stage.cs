@@ -50,6 +50,7 @@ public sealed partial class Stage : IDisposable {
     // "Be quiet", "stop" and "update yourself" are for Claudi itself, also when they are written.
     if (Spoken.Voice(s) is bool on) { Voice(on); return; } if (Spoken.IsStop(s)) { if (busy) Halt(); else Card.Leave(); return; }
     var own = Update.Asked(s); if (own != Update.Word.None) { if (!busy) Card.Asked(s); if (own == Update.Word.Go) Go(); else Seek(true); return; }
+    if (Spoken.IsSettings(s)) { if (!busy) Card.Close(true); Settings(); return; }
     // About the mouse: kept from now on. In the middle of a task Claude hears it too, since it is about the task.
     if (Pointer.Asked(s) is { } m) { Pointer.Set(store, m); if (!busy) { Card.Asked(s); Card.Answer(Pointer.Said(m)); Sound.Say(Pointer.Said(m)); Card.Leave(); return; } }
     waiting = s; if (!busy) Card.Asked(s); Agent.Ask(s);
@@ -121,7 +122,7 @@ public sealed partial class Stage : IDisposable {
     var mouse = Pointer.Of(store); yield return new("עכבר ומקלדת", null, false, Pointer.All.Select(m => new Tray.Item(Pointer.Title(m), () => { Pointer.Set(store, m); Card.Asked(""); Card.Answer(Pointer.Said(m)); Card.Leave(); }, m == mouse)).Concat([new("-"), new("הדגמה: להזיז עכשיו את העכבר", () => _ = Hands.Wave())]));
     var now = store.Text("model", Models[0].Id); yield return new("מודל", null, false, Models.Select(m => new Tray.Item(m.Name, () => { store.Set("model", m.Id); Agent.Redial(); }, m.Id == now)));
     if (Brain.Installed() == null) yield return new("להתקין את Claude Code", () => { Open(); Install(); }); else yield return new("להיכנס לחשבון Claude", () => { Open(); SignIn(); });
-    yield return new("להפעיל עם Windows", () => Boot(!Boots), Boots); yield return new("-");
+    yield return new("להפעיל עם Windows", () => Boot(!Boots), Boots); yield return new("הגדרות", Settings); yield return new("-");
     foreach (var x in Versions()) yield return x;
     yield return new("קלודי, גרסה " + About.Version); yield return new("יציאה", () => Application.Current.Shutdown());
   }

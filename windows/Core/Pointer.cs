@@ -15,6 +15,11 @@ public static class Pointer {
 
   // ---- what the user reads and hears
   public static string Title(Mice m) => m switch { Mice.Show => "תמיד עם העכבר, מול העיניים", Mice.Never => "בלי להזיז את העכבר", _ => "עם העכבר, כשצריך" };
+  public static string Why(Mice m) => m switch {
+    Mice.Show => "כל מה שאפשר לעשות על המסך נעשה שם, ורואים כל צעד. קצת יותר איטי.",
+    Mice.Never => "העכבר נשאר במקום. קלודי לוחץ על כפתורים ישירות ומקליד, ואומר אם משהו דורש עכבר.",
+    _ => "מה שאפשר לעשות ישירות נעשה ישירות, וזה הכי מהיר. כשאין דרך כזאת, או כשמבקשים לראות, קלודי מזיז את העכבר, לוחץ ומקליד.",
+  };
   public static string Said(Mice m) => m switch {
     Mice.Show => "מעכשיו אני עובד עם העכבר והמקלדת, ורואים כל צעד.",
     Mice.Never => "מעכשיו העכבר נשאר במקום. לחיצות אעשה בלי להזיז אותו.",

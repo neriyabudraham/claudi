@@ -31,6 +31,10 @@ static class Spoken {
 
   public static List<string> Words(string s) => Regex.Replace(Regex.Replace(s.ToLowerInvariant(), "[\u0591-\u05c7'\"״׳`]", ""), @"[^\p{L}\p{N}]+", " ").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
 
+  static readonly Regex Panel = new("^(?:(?:תפתח|פתח|תפתחי|תראה|תראי|תציג|איפה|open|show|show me|where are)(?: לי)?(?: בבקשה)? )?(?:(?:את )?(?:ה)?(?:הגדרות|הגדרה)(?: של)? (?:קלודי|קלאודי|שלך)|(?:the )?(?:claudi|claudi s|claudis|your) settings)(?: בבקשה| please)?$", Plain);
+  /// <summary>Claudi's own settings. "תפתח הגדרות" alone may well be those of Windows, and goes to Claude.</summary>
+  public static bool IsSettings(string s) => Panel.IsMatch(string.Join(" ", Words(AfterWake(s) is { Length: > 0 } rest ? rest : s)));
+
   public static bool IsStop(string s) {
     var w = Words(AfterWake(s) ?? s).Where(x => x is not ("קלודי" or "קלאודי" or "היי")).ToList();
     return w.Count is > 0 and < 4 && Halt.Contains(w[0]) && w.All(x => Halt.Contains(x) || HaltMore.Contains(x));

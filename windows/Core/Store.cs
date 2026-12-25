@@ -33,6 +33,9 @@ public sealed class Store {
   void Keep(bool rule, List<string> l) => Put(At(Name(rule)), string.Concat(l.Select(x => "- " + x + "\n")));
   static bool Same(string line, string words) { var l = " " + Gate.Plain(line) + " "; var w = Gate.Plain(words); return w.Length > 1 && w.Split(' ').All(x => l.Contains(x)); }
 
+  /// <summary>One line, exactly as it is shown.</summary>
+  public bool Drop(bool rule, string line) { lock (key) { var l = Lines(rule); if (!l.Remove(line)) return false; Keep(rule, l); return true; } }
+
   public string Remember(string fact, bool rule, string instead, string forget) {
     fact = fact.Replace('\n', ' ').Replace('\r', ' ').Trim(); if (fact.Length > 400) fact = fact.Substring(0, 400);
     lock (key) {
