@@ -254,13 +254,20 @@ final class Walk: XCTestCase {
   }
 
   /// The iPhone asks for its owner's code before a device is added. A simulator takes any code.
+  /// Just after it was started a simulator can fail to ask at all: then the app has to say so, and a second press asks again.
   @MainActor private func unlock(file: StaticString = #filePath, line: UInt = #line) {
     let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     let field = system.secureTextFields.firstMatch
-    guard field.waitForExistence(timeout: 25) else {
-      print(system.debugDescription)
-      return miss("the question for the iPhone's code", file, line)
+    let sorry = app.staticTexts["האייפון לא הצליח לבקש את הקוד שלו. אפשר לנסות שוב."]
+    for _ in 0..<4 {
+      let end = Date().addingTimeInterval(40)
+      while !field.exists, !sorry.exists, Date() < end { pause(0.5) }
+      if field.exists { break }
+      picture(sorry.exists ? "owner-not-asked" : "owner-not-asked-and-silent")
+      pause(3)
+      tap("יצירת קישור")
     }
+    guard field.waitForExistence(timeout: 5) else { return miss("the question for the iPhone's code", file, line) }
     picture("owner")
     field.tap()
     field.typeText("1234\n")

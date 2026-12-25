@@ -129,6 +129,8 @@ struct Invite: Equatable {
     }
   }
   /// A link for one more device. Nil: there is none, and `trouble` says why.
+  /// Something that went wrong on the phone itself, before the server was asked.
+  func tell(_ words: String) { trouble = words }
   func invite(_ body: [String: Any]) async -> Invite? {
     trouble = ""
     do {

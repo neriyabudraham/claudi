@@ -348,15 +348,29 @@ struct Adding: View {
   }
 
   /// Whoever holds this phone open for a moment should not be able to give the account away.
-  private static func himself() async -> Bool {
+  /// A person who says no is left alone; when the iPhone could not even ask, it is said in words. A failure never counts as a yes.
+  private func himself() async -> Bool {
     let c = LAContext()
-    guard c.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return true }  // no code on this phone: nothing to ask for
-    return (try? await c.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "כדי להוסיף מכשיר לחשבון")) ?? false
+    var why: NSError?
+    if !c.canEvaluatePolicy(.deviceOwnerAuthentication, error: &why) {
+      if why?.code == LAError.passcodeNotSet.rawValue { return true }  // no code on this phone: nothing to ask for
+      me.tell("האייפון לא הצליח לבקש את הקוד שלו. אפשר לנסות שוב.")
+      return false
+    }
+    do {
+      return try await c.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "כדי להוסיף מכשיר לחשבון")
+    } catch let e as LAError where e.code == .userCancel {
+      return false
+    } catch {
+      me.tell("האייפון לא הצליח לבקש את הקוד שלו. אפשר לנסות שוב.")
+      return false
+    }
   }
   private func make() {
     lack = other && name.trim.isEmpty
     guard !lack, !busy else { return }
     busy = true
+    me.tell("")
     var b: [String: Any] = ["mac": mac]
     if other {
       b["other"] = true
@@ -364,7 +378,7 @@ struct Adding: View {
       b["she"] = she
     }
     Task {
-      if await Self.himself(), let i = await me.invite(b) {
+      if await himself(), let i = await me.invite(b) {
         withAnimation(Talk.move) {
           end = nil
           link = i
