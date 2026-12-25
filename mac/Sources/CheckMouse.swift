@@ -43,7 +43,13 @@ extension Checks {
     print(
       "    running \(calc != nil), launched \(calc?.isFinishedLaunching == true), active \(calc?.isActive == true), windows \(calc.map { h.els(AXUIElementCreateApplication($0.processIdentifier), kAXWindowsAttribute).count } ?? 0), front \(h.front()?.localizedName ?? "none") / \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")"
     )
-    if CommandLine.arguments.count > 2 { _ = Cli.errand("/usr/sbin/screencapture", ["-x", CommandLine.arguments[2]], 20) }
+    let top = Hands.topmost().flatMap { NSRunningApplication(processIdentifier: $0)?.localizedName } ?? "none"
+    let live = NSWorkspace.shared.runningApplications.filter(\.isActive).compactMap(\.localizedName)
+    print("    topmost window: \(top), active: \(live.joined(separator: ", "))")
+    if CommandLine.arguments.count > 2 {
+      let shot = Cli.errand("/usr/sbin/screencapture", ["-x", CommandLine.arguments[2]], 20)
+      print("    picture: \(shot)".prefix(300))
+    }
     Config.shared.pointer = .never
     let before = at()
     let first = await press(["7", "8", "9"])

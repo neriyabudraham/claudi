@@ -125,7 +125,19 @@ final class Hands {
       AXUIElementGetPid(f, &p)
       if p != getpid(), let a = NSRunningApplication(processIdentifier: p) { return a }
     }
-    return NSWorkspace.shared.frontmostApplication
+    // Accessibility does not always say, and what the workspace remembers can be late. The app of the topmost window, when it is the active one, is the one in front.
+    let known = NSWorkspace.shared.frontmostApplication
+    if let top = Self.topmost(), top != known?.processIdentifier, let a = NSRunningApplication(processIdentifier: top), a.isActive { return a }
+    return known
+  }
+  /// Whose ordinary window is above all the others.
+  static func topmost() -> pid_t? {
+    let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    for w in all {
+      guard (w[kCGWindowLayer as String] as? Int) == 0, let p = w[kCGWindowOwnerPID as String] as? Int, pid_t(p) != getpid() else { continue }
+      return pid_t(p)
+    }
+    return nil
   }
   func window(_ a: AXUIElement) -> AXUIElement? {
     el(attr(a, kAXFocusedWindowAttribute)) ?? el(attr(a, kAXMainWindowAttribute)) ?? els(a, kAXWindowsAttribute).first
