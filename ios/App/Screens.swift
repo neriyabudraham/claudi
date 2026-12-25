@@ -225,7 +225,7 @@ private struct Words: View {
               talk.live.isEmpty ? Paint.dim : Paint.ink
             ).contentTransition(.opacity).animation(.easeOut(duration: 0.16), value: talk.live)
           } else if talk.answered {
-            if !talk.asked.isEmpty { Text(talk.asked).font(.plex(16)).foregroundStyle(Paint.dim).accessibilityLabel("ביקשת: \(talk.asked)") }
+            if !talk.asked.isEmpty { Text(talk.asked).font(.plex(16)).foregroundStyle(Paint.dim).accessibilityLabel("ביקשת: " + talk.asked) }
             if !talk.answer.isEmpty {
               Text(talk.answer).font(.plex(talk.answer.count > 90 ? 22 : 27, .semibold, .title2)).textSelection(.enabled).contentTransition(.opacity)
                 .animation(.easeOut(duration: 0.16), value: talk.answer)
@@ -293,7 +293,7 @@ private struct Answer: View {
     ScrollViewReader { to in
       ScrollView {
         VStack(alignment: .leading, spacing: 12) {
-          Text(talk.asked).font(.plex(16)).foregroundStyle(Paint.dim).padding(.horizontal, 4).accessibilityLabel("ביקשת: \(talk.asked)")
+          Text(talk.asked).font(.plex(16)).foregroundStyle(Paint.dim).padding(.horizontal, 4).accessibilityLabel("ביקשת: " + talk.asked)
           if !talk.answer.isEmpty {
             Text(talk.answer).font(.plex(talk.answer.count > 170 ? 18 : 22, talk.answer.count > 170 ? .regular : .semibold, .title3)).lineSpacing(4)
               .textSelection(.enabled).padding(.horizontal, 4).padding(.bottom, 4).contentTransition(.opacity).animation(

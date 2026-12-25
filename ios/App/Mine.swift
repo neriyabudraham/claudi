@@ -167,7 +167,7 @@ struct Lines: View {
           drop(k)
         } label: {
           Image(systemName: "trash").font(.system(size: 16)).foregroundStyle(Paint.dim).frame(width: 44, height: 44).contentShape(.rect)
-        }.disabled(busy).accessibilityLabel("מחיקה: \(k.text)")
+        }.disabled(busy).accessibilityLabel("מחיקה: " + k.text)
       }.buttonStyle(.plain)
     }
   }

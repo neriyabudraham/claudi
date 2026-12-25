@@ -473,7 +473,7 @@ private struct RemindersView: View {
             }
             Spacer(minLength: 0)
           }.frame(minHeight: 46).contentShape(.rect)
-        }.buttonStyle(.plain).accessibilityLabel("\(r.title)\(r.at.map { ", " + Self.f.string(from: $0) } ?? "")").accessibilityValue(
+        }.buttonStyle(.plain).accessibilityLabel(r.title + (r.at.map { ", " + Self.f.string(from: $0) } ?? "")).accessibilityValue(
           r.done ? "בוצעה" : "פתוחה"
         ).accessibilityHint("נגיעה מסמנת כבוצעה")
       }

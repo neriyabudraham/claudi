@@ -276,7 +276,11 @@ final class Walk: XCTestCase {
   @MainActor private func miss(_ words: String, _ file: StaticString, _ line: UInt) {
     picture("missing")
     print(app.debugDescription)
-    XCTFail("not on the screen: " + words, file: file, line: line)
+    // Hidden characters in a name are written out, so a name that only looks right is seen in the log.
+    let names = app.buttons.allElementsBoundByIndex.map {
+      $0.label.unicodeScalars.map { $0.properties.generalCategory == .format ? "<\(String($0.value, radix: 16))>" : String($0) }.joined()
+    }
+    XCTFail("not on the screen: \(words). Buttons there: \(names.joined(separator: " | "))", file: file, line: line)
   }
 
   // MARK: the test server
