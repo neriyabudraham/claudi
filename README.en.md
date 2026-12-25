@@ -53,7 +53,11 @@ Speech is transcribed on the Mac. The text of your request and what is needed fr
 
 ## On the way
 
-Claudi for Android and Windows. They are being built now and will land here when they are ready.
+Claudi for Android. It is being built now and will land here when it is ready.
+
+## Windows
+
+For Windows 10 and 11: [download Claudi.exe](https://claudi.botomat.co.il/windows/Claudi.exe) and open it. The file is not signed yet, so Windows warns about it: press "More info", then "Run anyway". It installs itself for your user only, and is removed from "Installed apps". The source is in `windows`, and GitHub builds and checks it on every change. To build it yourself you need the .NET SDK: `dotnet build windows/Claudi.csproj -c Release`. A copy you build yourself does not look for new versions.
 
 ## Licence and names
 
