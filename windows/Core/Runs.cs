@@ -33,7 +33,7 @@ public sealed class Runs(string home) {
     ? new Child(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", Frame], home, true, new() { ["CLAUDI_RUN"] = command })
     : new Child("/bin/sh", ["-c", command], home, true);
 
-  public async Task<string> Run(string command, bool alone, string title, CancellationToken stop) {
+  public async Task<string> Run(string command, bool alone, string title, CancellationToken stop, TimeSpan? patience = null) {
     One r;
     lock (all) {
       if (all.Count(x => !x.End.Task.IsCompleted) >= 12) return "ERROR: twelve commands are already running";
@@ -43,13 +43,13 @@ public sealed class Runs(string home) {
     try { r.Child.Start(false); } catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { r.End.TrySetResult(-1); return "ERROR: " + e.Message; }
     r.Child.CloseInput();                                                    // nobody is there to answer a question it might ask
     if (!alone) {
-      var first = await Task.WhenAny(r.End.Task, Task.Delay(Patience, stop)).ConfigureAwait(false);
+      var first = await Task.WhenAny(r.End.Task, Task.Delay(patience ?? Patience, stop)).ConfigureAwait(false);
       if (first == r.End.Task) return Tell(r, 14_000);
       if (stop.IsCancellationRequested) { r.Stopped = true; r.Child.Kill(); return "stopped by the user"; }
     }
     r.Alone = true; _ = r.End.Task.ContinueWith(_ => { Changed?.Invoke(); if (!r.Stopped) Finished?.Invoke($"[The background command {r.N} «{r.Title}» has ended. {Tell(r, 5000)}\nGo on from here: finish what it was for, and tell the user what came of it.]"); }, TaskScheduler.Default);
     Changed?.Invoke();
-    return $"running in the background as run {r.N}. You will be told when it ends: do not wait for it and do not ask about it." + (r.Read() is { Length: > 0 } s ? "\nSo far:\n" + Fit(s, 2000) : "");
+    return $"running in the background as run {r.N}. " + (patience == null ? "You will be told when it ends: do not wait for it and do not ask about it." : "The user's agent is told when it ends, not you: say in your answer that it is still running.") + (r.Read() is { Length: > 0 } s ? "\nSo far:\n" + Fit(s, 2000) : "");
   }
   public string About(int n, bool end) {
     One? r; lock (all) r = all.FirstOrDefault(x => x.N == n); if (r == null) return $"ERROR: there is no run {n}";

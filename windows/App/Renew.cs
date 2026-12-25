@@ -20,7 +20,7 @@ public sealed partial class Stage {
   const string Cut = "עצרתי. הגרסה לא השתנתה.", Unknown = "לא הצלחתי לבדוק עכשיו אם יש גרסה חדשה. אפשר לנסות שוב בעוד רגע.";
   static double Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
   static string N(string version) => "\u2066" + version + "\u2069";
-  bool Works => busy || setting || Agent.Runs.Going.Count > 0;
+  bool Works => busy || setting || Agent.Going.Count > 0;
   /// Nobody is in the middle of anything with Claudi.
   /// A question that stands on the screen untouched is not work: it is asked again the next time Claudi is opened.
   bool Free => !Works && (!Card.IsVisible || Card.Rested(Rest)) && !Sound.IsOpen && !Sound.Talks;

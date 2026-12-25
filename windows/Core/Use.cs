@@ -39,6 +39,7 @@ public sealed partial class Tools {
     finally { lock (key) over = true; if (Volatile.Read(ref calls) == id) Away?.Invoke(""); }
   }
   Reply Lookup(J a) {
+    if (a["settings"].Yes && Lane.Length > 0) return new("only the user's agent opens the settings: say in your answer which service is missing", null, true);
     if (a["settings"].Yes) { Wanted?.Invoke(); return new("the settings of Claudi are open at Tools: the user connects a service there. Say in one sentence what to press"); }
     if (a["find"].Text.Trim() is { Length: > 0 } f) return new(Hub?.Find(f) ?? "Nothing is connected yet");
     var c = Hub?.Card(9000) ?? ""; return new(c.Length == 0 ? "Nothing is connected yet. settings=true opens the place where the user connects a service" : c);

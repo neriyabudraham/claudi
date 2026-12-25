@@ -114,6 +114,10 @@ public sealed class Conversation {
   /// <summary>The user's own words in this turn. Nothing when an answer of a background job began it.</summary>
   public string Spoke { get { lock (key) return own ? string.Join("\n", turn) : ""; } }
   public void Alone() { lock (key) own = false; }
+  /// <summary>What a helper takes with it: the words said so far, so that what the user asked for needs no yes there either. What waits for a yes stays here.</summary>
+  public Conversation Lend() {
+    var c = new Conversation { Now = Now }; lock (key) { c.said.AddRange(said); c.turn.AddRange(turn); c.own = own; c.replied = replied; } return c;
+  }
   bool own;
   string? asked, replied; Held? held;
   public Func<DateTime> Now = () => DateTime.UtcNow;

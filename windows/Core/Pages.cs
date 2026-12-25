@@ -18,5 +18,5 @@ public sealed partial class Tools {
         ["id"] = Of("integer"), ["text"] = Of("string"), ["selector"] = Of("string"), ["in"] = Of("string"), ["value"] = Of("string"), ["url"] = Of("string"), ["enter"] = Of("boolean"), ["on"] = Of("boolean"), ["key"] = Of("string"), ["to"] = Of("string"), ["seconds"] = Of("number"),
         ["method"] = Of("string"), ["body"] = Of("string"), ["pick"] = Of("string"), ["max"] = Of("integer"), ["files"] = Many(Of("string")), ["accept"] = Of("boolean") } })),
       ("find", Of("string")), ("whole", Of("boolean")), ("inside", Of("boolean")), ("js", Of("string")), ("image", Of("boolean")), ("confirmed", Of("boolean")), ("asked", Of("string", Asked)))];
-  Task<Reply> Inside(J a, Func<Gate, string, string?> ask, CancellationToken stop) => Pages?.Do(a, ask, stop) ?? Task.FromResult(new Reply("no browser can be reached from the inside here; use look and act", null, true));
+  Task<Reply> Inside(J a, Func<Gate, string, string?> ask, CancellationToken stop) => Pages?.Do(a, ask, stop, Lane) ?? Task.FromResult(new Reply("no browser can be reached from the inside here; use look and act", null, true));
 }

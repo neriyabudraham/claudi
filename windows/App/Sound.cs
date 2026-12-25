@@ -49,6 +49,8 @@ public sealed class Sound : IDisposable {
 
   // ---- speaking
   /// <summary>The answer as it is until now: each sentence is said as soon as it is whole.</summary>
+  /// <summary>Something said on its own, outside a turn: the answer of a helper.</summary>
+  public void Bring(string s) { speech.Rest(); skip = false; Aloud(speech.Add(s)); Aloud(speech.Rest()); }
   public void Answer(string soFar) => Aloud(speech.Add(soFar));
   /// <summary>A tool starts: what was said before it is not kept waiting.</summary>
   public void Pause() => Aloud(speech.Flush());

@@ -161,10 +161,14 @@ public sealed class Chrome(IBrowser host) : IDisposable {
   public List<Tab> Tabs() { lock (gate) return list.Values.Where(Shows).ToList(); }
   public HashSet<string> Known() { lock (gate) return new(list.Keys); }
   public Tab? Get(string id) { lock (gate) return list.TryGetValue(id, out var t) ? t : null; }
-  public bool Own(string id) { lock (gate) return mine.ContainsValue(id); }
+  // Tabs of its own, by name. Each helper has names of its own: "w1", a line break and the name.
+  static string Key(string name, string lane) => (lane.Length == 0 ? "" : lane + "\n") + name.Trim().ToLowerInvariant();
+  static bool In(string key, string lane) => lane.Length == 0 ? key.IndexOf('\n') < 0 : key.StartsWith(lane + "\n", StringComparison.Ordinal);
+  /// <summary>Whether Claudi opened this tab. With a lane: whether that one did.</summary>
+  public bool Own(string id, string? lane = null) { lock (gate) return mine.Any(x => x.Value == id && (lane == null || In(x.Key, lane))); }
   public Tab? OpenedBy(string id, HashSet<string> before) { lock (gate) return list.Values.FirstOrDefault(t => t.Type == "page" && t.Opener == id && !before.Contains(t.Id)); }
   /// <summary>A tab that one of ours opened belongs to us as well.</summary>
-  public void Adopt(string id) { lock (gate) { var n = 1; while (mine.ContainsKey("opened-" + n)) n++; mine["opened-" + n] = id; } }
+  public void Adopt(string id, string lane = "") { lock (gate) { var n = 1; while (mine.ContainsKey(Key("opened-" + n, lane))) n++; mine[Key("opened-" + n, lane)] = id; } }
   /// <summary>The user was shown this tab, so it is theirs now and stays open.</summary>
   public void Give(string id) { lock (gate) foreach (var k in mine.Where(x => x.Value == id).Select(x => x.Key).ToList()) mine.Remove(k); }
 
@@ -193,8 +197,8 @@ public sealed class Chrome(IBrowser host) : IDisposable {
     }
     return fit.FirstOrDefault() ?? throw new PageError($"the page in front ({(title.Length > 0 ? title : url)}) cannot be read from the inside; use look and act");
   }
-  public Tab? Named(string words, bool own) {
-    lock (gate) { if (mine.TryGetValue(words.Trim().ToLowerInvariant(), out var id) && list.TryGetValue(id, out var t)) return t; }
+  public Tab? Named(string words, bool own, string lane = "") {
+    lock (gate) { if (mine.TryGetValue(Key(words, lane), out var id) && list.TryGetValue(id, out var t)) return t; }
     if (own) return null; var w = Words(words); if (w.Length == 0) return null; Tab? best = null; var low = int.MaxValue;
     foreach (var t in Tabs()) { var n = Fits(t, w); if (n < low) { low = n; best = t; } } return best;
   }
@@ -209,16 +213,16 @@ public sealed class Chrome(IBrowser host) : IDisposable {
     return score;
   }
   /// <summary>A new tab of our own. Hidden where Chrome knows how, else in the background.</summary>
-  public async Task<Tab> Fresh(string name, CancellationToken stop) {
+  public async Task<Tab> Fresh(string name, CancellationToken stop, string lane = "") {
     J r; try { r = await Send("Target.createTarget", new Dictionary<string, object?> { ["url"] = "about:blank", ["hidden"] = true }, null, 10, stop); }
     catch (PageError) { r = await Send("Target.createTarget", new Dictionary<string, object?> { ["url"] = "about:blank", ["background"] = true }, null, 10, stop); }
     var id = r["targetId"].Text; if (id.Length == 0) throw new PageError("Chrome did not open a tab");
-    lock (gate) { mine[name.Trim().ToLowerInvariant()] = id; return list.TryGetValue(id, out var t) ? t : list[id] = new Tab { Id = id, Type = "page", Url = "about:blank" }; }
+    lock (gate) { mine[Key(name, lane)] = id; return list.TryGetValue(id, out var t) ? t : list[id] = new Tab { Id = id, Type = "page", Url = "about:blank" }; }
   }
   public void Close(string id) => Post("Target.closeTarget", new Dictionary<string, object?> { ["targetId"] = id }, null);
   /// <summary>The end of a turn: our own tabs close. What one of them opened stays, since it may be what the user waited for.</summary>
-  public void Drop() {
-    if (!On) return; List<string> gone; lock (gate) { gone = mine.Where(x => !x.Key.StartsWith("opened-", StringComparison.Ordinal)).Select(x => x.Value).ToList(); mine.Clear(); } foreach (var id in gone) Close(id);
+  public void Drop(string lane = "") {
+    if (!On) return; List<string> gone; lock (gate) { var all = mine.Where(x => In(x.Key, lane)).ToList(); gone = all.Where(x => lane.Length > 0 || !x.Key.StartsWith("opened-", StringComparison.Ordinal)).Select(x => x.Value).ToList(); foreach (var x in all) mine.Remove(x.Key); } foreach (var id in gone) Close(id);
     List<Sheet> old; lock (gate) old = sheets.Values.Where(s => Now - s.Used > 600).ToList(); foreach (var s in old) Post("Target.detachFromTarget", new Dictionary<string, object?> { ["sessionId"] = s.Id }, null);
   }
 

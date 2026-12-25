@@ -24,8 +24,9 @@ static class PageTests {
   public static async Task<int> Run(string ws, string site) {
     var fake = new Fake(ws); var mice = Mice.Smart; var page = new Page(fake, () => mice); fake.Line = page.Chrome; var asked = new List<string>(); var yes = false; var stop = new CancellationTokenSource(TimeSpan.FromSeconds(100)).Token; var times = new List<(double S, string What)>();
     async Task<Reply> Do(string tab, object[]? steps = null, params (string, object?)[] more) {
+      var lane = tab.StartsWith("w1:") || tab.StartsWith("w2:") ? tab.Substring(0, 2) : ""; if (lane.Length > 0) tab = tab.Substring(3);
       var a = new Dictionary<string, object?> { ["tab"] = tab }; if (steps != null) a["steps"] = steps; foreach (var (k, v) in more) a[k] = v; var w = Stopwatch.StartNew();
-      var r = await page.Do(Json.Parse(Json.Write(a)), (g, what) => { asked.Add(g.Word + ": " + what); return yes ? null : "HELD " + what; }, stop); times.Add((w.Elapsed.TotalSeconds, tab + " " + string.Join(",", (steps ?? []).Cast<Dictionary<string, object?>>().Select(x => x["do"] + " " + (x.TryGetValue("text", out var t) ? t : ""))))); return r;
+      var r = await page.Do(Json.Parse(Json.Write(a)), (g, what) => { asked.Add(g.Word + ": " + what); return yes ? null : "HELD " + what; }, stop, lane); times.Add((w.Elapsed.TotalSeconds, tab + " " + string.Join(",", (steps ?? []).Cast<Dictionary<string, object?>>().Select(x => x["do"] + " " + (x.TryGetValue("text", out var t) ? t : ""))))); return r;
     }
     void Has(string what, Reply r, params string[] want) => Is(what, !r.Bad && want.All(r.Text.Contains), r.Text);
 
@@ -68,6 +69,16 @@ static class PageTests {
     mice = Mice.Show; r = await Do("front", [S("click", ("text", "שמירה"))]); Is("the visible mouse is respected", r.Bad && r.Text.Contains("on the screen"), r.Text); Has("reading is still fine", await Do("front"), "נשמר"); mice = Mice.Smart;
     Has("a link to a new tab is followed", await Do("front", [S("click", ("text", "דף שני"))]), "opened a new tab", "כפתור בשני"); Has("by words of its title", await Do("הדף השני"), "כפתור בשני"); r = await Do("הדף השני", [S("close")]); Is("the user's tab is not closed", r.Bad && r.Text.Contains("only a tab of your own"), r.Text);
     Has("goto in front", await Do("front", [S("goto", ("url", site + "/second")), S("click", ("text", "כפתור בשני"))]), "נלחץ בשני"); Is("through the user's window", fake.Went.EndsWith("/second"));
+
+    var pair = await Task.WhenAll(Do("w1:work", [S("goto", ("url", site)), S("fill", ("text", "שם מלא"), ("value", "אבי")), S("click", ("text", "שמירה"))]), Do("w2:work", [S("goto", ("url", site + "/second")), S("click", ("text", "כפתור בשני"))]));
+    Is("two helpers, one name, a page each", pair[0].Text.Contains("נשמר: אבי") && pair[1].Text.Contains("נלחץ בשני"), pair[0].Text + "\n" + pair[1].Text);
+    r = await Do("w1:work"); Is("and it is still there on the next call", !r.Bad && r.Text.Contains("אבי"), r.Text);
+    r = await Do("w1:front"); Is("a helper has no page in front", r.Bad && r.Text.Contains("no page in front"), r.Text);
+    r = await Do("w1:הדף השני"); Is("it may read what the user has open", !r.Bad && r.Text.Contains("כפתור בשני"), r.Text);
+    r = await Do("w1:הדף השני", [S("click", ("text", "כפתור בשני"))]); Is("and only read", r.Bad && r.Text.Contains("may only read"), r.Text);
+    r = await Do("w1:work", [S("show")]); Is("nothing to show on the screen", r.Bad && r.Text.Contains("no screen"), r.Text);
+    var had = await All(); page.Drop("w1"); for (var i = 0; i < 40 && await All() != had - 1; i++) await Task.Delay(50);
+    r = await Do("w2:work"); Is("one helper's end closes only its own", await All() == had - 1 && !r.Bad && r.Text.Contains("נלחץ בשני"), had + " → " + await All() + "\n" + r.Text); page.Drop("w2"); for (var i = 0; i < 40 && await All() != had - 2; i++) await Task.Delay(50); Is("and the other's too", await All() == had - 2);
 
     async Task<int> All() => (await page.Chrome.Send("Target.getTargets", new Dictionary<string, object?>(), null, 5, stop))["targetInfos"].Items.Count(t => t["url"].Text.StartsWith(site)); var before = await All(); r = await Do("p1", [S("close")]); Has("closes its own", r, "closed"); page.Drop(); await Task.Delay(400); var left = page.Chrome.Tabs(); Is("the end of a turn closes what is ours", left.Count(t => t.Url.StartsWith(site)) == 3 && before > 6 && await All() == 3, before + "\n" + string.Join("\n", left.Select(t => t.Url)));
     page.Dispose(); Has("the line comes back by itself", await Do("again", [S("goto", ("url", site))]), "הזמנות"); page.Dispose();

@@ -25,9 +25,10 @@ public sealed partial class Stage : IDisposable {
     tray = new(Open) { Items = Menu }; Keys = new(Press);
     Ball.Pressed += () => { if (Card.Writing) Card.Close(true); else Open(); }; Ball.Menu += tray.Open;
     Card.Said += Say; Card.Halt += Halt; Card.Typing += Sound.Close; Card.Gone += () => { Card.Hold = false; if (!busy) Sound.Close(); };
-    Agent.Text += s => On(() => { Card.Answer(s); Sound.Answer(s); if (!acting && busy) Ball.Body.Mood = Mood.Speaking; });
+    Agent.Crew.Changed += () => On(() => { if (!busy) Quiet(); }); Agent.Told += (t, s) => On(() => { answers.Enqueue((t, s)); Tell(); });
+    Agent.Text += s => On(() => { main = s; Card.Answer(s); Sound.Answer(s); if (!acting && busy) Ball.Body.Mood = Mood.Speaking; });
     Agent.Doing += n => On(() => { Sound.Pause(); Card.Status(Doing(n), true); Ball.Body.Mood = Mood.Thinking; });
-    Agent.Busy += b => On(() => { busy = b; Sound.Working(b); if (b) { Card.Status("חושב…", true); Ball.Body.Mood = Mood.Thinking; } else Quiet(); });
+    Agent.Busy += b => On(() => { busy = b; Sound.Working(b); if (b) { main = ""; Card.Status("חושב…", true); Ball.Body.Mood = Mood.Thinking; } else { Quiet(); Tell(); } });
     Agent.Trouble += s => On(() => { if (busy) { Card.Status(s, true); return; } Card.Answer(s); Sound.Say(s); Ball.Body.Mood = Mood.Trouble; Calm(); if (Agent.Brain.Fault == Reason.Out) SignIn(); });
     Agent.Missing += () => On(() => { setting = false; Install(); }); Agent.Released += () => On(() => { Card.Close(true); Ball.Body.Mood = Mood.Asleep; });
     Agent.Runs.Changed += () => On(() => { if (!busy) Quiet(); });
@@ -37,7 +38,7 @@ public sealed partial class Stage : IDisposable {
     Sound.Live += s => Card.Live(s, !busy); Sound.Said += s => { Card.Written(); Say(s); }; Sound.Stop += () => { if (busy) Halt(); }; Sound.Voice += Voice;
     Sound.Bye += () => { Card.Written(); Card.Asked(""); Card.Answer("סגור."); Sound.Say("סגור."); }; Sound.Changed += Ears;
     Sound.Loud += v => Ball.Body.Voice = Ball.Body.Mood is Mood.Listening or Mood.Speaking ? v : 0;
-    Sound.Talking += on => { if (!on) Ball.Body.Voice = 0; if (!acting && Ball.Body.Mood != Mood.Trouble) Ball.Body.Mood = on ? Mood.Speaking : busy ? Mood.Thinking : Sound.IsOpen ? Mood.Listening : Mood.Ready; };
+    Sound.Talking += on => { if (!on) Ball.Body.Voice = 0; if (!acting && Ball.Body.Mood != Mood.Trouble) Ball.Body.Mood = on ? Mood.Speaking : busy ? Mood.Thinking : Sound.IsOpen ? Mood.Listening : Mood.Ready; if (!on) Tell(); };
     Hands.Chosen = () => Pointer.Of(store); Hands.Calm = Body.Calm; Ball.Body.Mood = Mood.Ready; Belong(folder, by);
   }
   void On(Action f) => ui.BeginInvoke(f);
@@ -48,7 +49,7 @@ public sealed partial class Stage : IDisposable {
   void Press() { if (busy) Halt(); else if (Card.Writing) Card.Close(true); else Open(); }
   public void Say(string s) {
     // "Be quiet", "stop" and "update yourself" are for Claudi itself, also when they are written.
-    if (Spoken.Voice(s) is bool on) { Voice(on); return; } if (Spoken.IsStop(s)) { if (busy) Halt(); else Card.Leave(); return; }
+    if (Spoken.Voice(s) is bool on) { Voice(on); return; } if (Spoken.IsStop(s)) { if (busy) Halt(); else if (Agent.Going.Count > 0) Cease(); else Card.Leave(); return; }
     var own = Update.Asked(s); if (own != Update.Word.None) { if (!busy) Card.Asked(s); if (own == Update.Word.Go) Go(); else Seek(true); return; }
     if (Spoken.IsSettings(s)) { if (!busy) Card.Close(true); Settings(); return; }
     // About the mouse: kept from now on. In the middle of a task Claude hears it too, since it is about the task.
@@ -56,14 +57,21 @@ public sealed partial class Stage : IDisposable {
     waiting = s; if (!busy) Card.Asked(s); Agent.Ask(s);
   }
   public void Halt() { if (setting) { job?.Cancel(); return; } Agent.Stop(); Card.Status("עוצר…", true); }
+  void Cease() { Agent.Rest(); Card.Status("עצרתי את מה שרץ ברקע.", false); }
+  // Answers of helpers wait for the end of what is being done and said now, and come under it.
+  readonly Queue<(string Title, string Text)> answers = new(); string main = "";
+  void Tell() {
+    if (busy || Sound.Talks || answers.Count == 0) return; var (t, s) = answers.Dequeue(); main = (main.Length > 0 ? main + "\n\n" : "") + t + ":\n" + s;
+    Card.Answer(main); Sound.Bring(t + ". " + s); Quiet(); if (answers.Count > 0 && !Sound.Talks) On(Tell);
+  }
   void Quiet() {
-    var on = Agent.Runs.Going; Card.Status(on.Count == 0 ? "" : "עובד ברקע: " + (on.Count == 1 ? on[0] : on.Count + " פעולות"), false);
+    var on = Agent.Going; Card.Status(on.Count == 0 ? "" : "עובד ברקע: " + (on.Count == 1 ? on[0] : on.Count + " פעולות"), false);
     if (Ball.Body.Mood != Mood.Trouble && !Sound.Talks) Ball.Body.Mood = on.Count > 0 ? Mood.Thinking : Mood.Ready; if (Sound.IsOpen && on.Count == 0 && !Sound.Talks) Hark(); rest.Stop(); rest.Start();
   }
   void Hark() { Card.Status("מקשיב…", false); if (Ball.Body.Mood != Mood.Trouble) Ball.Body.Mood = Mood.Listening; }
   void Calm() { calm?.Stop(); calm = new() { Interval = TimeSpan.FromSeconds(6) }; calm.Tick += (_, _) => { calm.Stop(); if (!busy && Ball.Body.Mood == Mood.Trouble) Ball.Body.Mood = Mood.Ready; }; calm.Start(); }
   static string Doing(string tool) => tool.Split(["__"], StringSplitOptions.None).Last() switch {
-    "act" => "עובד על המסך…", "page" => "עובד בתוך הדף…", "look" => "קורא את החלון…", "shell" => "מריץ פקודה…", "remember" => "שומר לזיכרון…", "release" => "מסיים…", "use" => "עובד ברקע…", "tools" => "מחפש כלי…", "WebSearch" => "מחפש ברשת…", "WebFetch" => "קורא דף ברשת…", _ => "עובד…",
+    "act" => "עובד על המסך…", "page" => "עובד בתוך הדף…", "look" => "קורא את החלון…", "shell" => "מריץ פקודה…", "remember" => "שומר לזיכרון…", "release" => "מסיים…", "use" => "עובד ברקע…", "tools" => "מחפש כלי…", "delegate" => "מעביר לעבודה ברקע…", "WebSearch" => "מחפש ברשת…", "WebFetch" => "קורא דף ברשת…", _ => "עובד…",
   };
 
   // ---- Claude Code and its account
@@ -114,7 +122,7 @@ public sealed partial class Stage : IDisposable {
   // ---- the menu
   IEnumerable<Tray.Item> Menu() {
     yield return new("לכתוב לקלודי", Open) { Key = Keys.Name };
-    if (busy) yield return new("לעצור", Halt);
+    if (busy) yield return new("לעצור", Halt); else if (Agent.Going.Count > 0) yield return new("לעצור את מה שרץ ברקע", Cease);
     yield return new("שיחה חדשה", () => { waiting = ""; Agent.Renew(); Card.Close(true); }); yield return new("-");
     if (Sound.Can) yield return !Sound.Parts.Ready ? new("להפעיל שמיעה", () => { Open(); Hear(true); }) : new("להקשיב ל״היי קלודי״", () => { if (Sound.Hears) Sound.Listen(false); else Hear(true); }, Sound.Hears);
     if (Sound.Hears && Sound.State == Ear.Blocked) yield return new("המיקרופון חסום, לפתוח את ההגדרות", Microphone); if (Sound.Hears && Sound.State == Ear.NoMicrophone) yield return new("אין מיקרופון מחובר");

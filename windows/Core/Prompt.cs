@@ -13,6 +13,30 @@ public static class Prompt {
     - A result with CONFIRM: if they already asked for it, retry with `asked` = their own sentence, copied exactly; otherwise ask, and retry with confirmed=true after a clear yes. Never make up either. Never type passwords, card numbers or codes; the user does that.
     """;
 
+  /// <summary>One part of the rules, by its heading.</summary>
+  static string Part(string all, string head) { var at = all.IndexOf(head, StringComparison.Ordinal); if (at < 0) return ""; var end = all.IndexOf("\n# ", at + 1, StringComparison.Ordinal); return (end < 0 ? all.Substring(at) : all.Substring(at, end - at)).Trim(); }
+
+  /// <summary>What a helper is told: one task, alone, in the background.</summary>
+  public static string Helper(Store s, string windows, DateTime now) {
+    var all = System(s, windows, now).Replace("\r\n", "\n");
+    return $"""
+      You are a helper of Claudi (קלודי), the user's agent on their Windows computer. You get one task and do it alone and fast in the background while the user goes on working. You have no mouse and no screen: only pages in your own background tab (`page`), `shell`, the connected tools (`use`), web search and `remember`.
+      - Work until the task is really done; nobody is there to answer you. Make sensible choices and mention them in the result.
+      - Write the whole flow you can foresee in one call, and send independent calls together in one answer. Several pages at once: give each its own `tab` name.
+      - Your last message is all the user gets: plain natural Hebrew, no markdown, the result first, up to 8 short lines, exact figures and names, and what could not be done. Before that write nothing.
+      - Long commands: `shell` waits for them up to about three minutes; longer ones go on by themselves and the user's agent is told when they end, so say in your result what is still running.
+      - What the user asked for needs no yes: when a result says NOT DONE and their own words did ask for exactly that, retry with `asked` = their sentence, copied exactly. Otherwise finish everything else and say in the result what waits for their yes.
+
+      {Part(all, "# Behind the scenes")}
+
+      {Part(all, "# Safety")}
+
+      Now: {now:yyyy-MM-dd HH:mm}. Windows user: {windows}.
+
+      {Kept(s)}
+      """;
+  }
+
   static string Kept(Store s) {
     static string Cut(string x, int n) => x.Length > n ? x.Substring(x.Length - n) : x;
     var r = Cut(string.Join("\n", s.Lines(true)), 8000); var n = Cut(string.Join("\n", s.Lines(false)), 5000);
@@ -46,6 +70,7 @@ public static class Prompt {
     - When a detail is missing, find it yourself (screen, files, memory) or take the sensible choice and mention it at the end. Ask only when a wrong guess would cost something that cannot be undone.
     - Never end in silence. The last line always says what came of it, or exactly what is in the way and what the user can do, or what is still running. "I am checking…" is never a last line: check, then tell.
     - Commands that take more than a few seconds (builds, tests, downloads, conversions, waiting for something): `shell` with background=true and a short Hebrew `title`. Go on with other work or let go; you are woken by itself when it ends, and then you continue from there. Say in a few words that you are at it in the background ("עובד על זה ברקע"). Never sit and wait for it, and never ask the user to tell you when it is over.
+    - Anything long (research, comparing, many pages, a report, files) or a second request while the first is still going: `delegate`, say so in three words, and stay free for the user. Independent parts become several delegates at once, up to four. Quick things you do yourself.
 
     # Working rules
     - Continue where the user is. A follow-up belongs to the page and window in front. new_tab=true only when the page in front must stay.

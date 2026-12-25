@@ -14,14 +14,14 @@ namespace Claudi;
 public sealed class Page(IBrowser host, Func<Mice> mouse) : IDisposable {
   readonly Chrome chrome = new(host); readonly Dictionary<string, SemaphoreSlim> turns = [];
   public Chrome Chrome => chrome;
-  public void Drop() => chrome.Drop();
+  public void Drop(string lane = "") => chrome.Drop(lane);
   public void Dispose() => chrome.Dispose();
 
   /// <summary>One call of `page`. Calls about different tabs go on together, calls about the same one wait for each other.</summary>
-  public async Task<Reply> Do(J a, Func<Gate, string, string?> ask, CancellationToken stop) {
-    var name = a["tab"].Text.Trim(); if (name.Length == 0) name = "front"; var key = name.ToLowerInvariant(); SemaphoreSlim turn; lock (turns) if (!turns.TryGetValue(key, out turn!)) turns[key] = turn = new(1);
+  public async Task<Reply> Do(J a, Func<Gate, string, string?> ask, CancellationToken stop, string lane = "") {
+    var name = a["tab"].Text.Trim(); if (name.Length == 0) name = "front"; var key = lane + "\n" + name.ToLowerInvariant(); SemaphoreSlim turn; lock (turns) if (!turns.TryGetValue(key, out turn!)) turns[key] = turn = new(1);
     try { await chrome.Connect(stop); } catch (PageError e) { return new(e.Message + ". Work with look and act instead", null, true); }
-    await turn.WaitAsync(stop); try { return await new Walk(chrome, host, mouse(), ask, a, name, stop).Go(); } catch (PageError e) { return new(e.Message, null, true); } finally { turn.Release(); }
+    await turn.WaitAsync(stop); try { return await new Walk(chrome, host, mouse(), ask, a, name, stop, lane).Go(); } catch (PageError e) { return new(e.Message, null, true); } finally { turn.Release(); }
   }
 
   // ---- what code may read, and what counts as a change
@@ -46,7 +46,7 @@ public sealed class Page(IBrowser host, Func<Mice> mouse) : IDisposable {
 
   sealed class Held(string m) : Exception(m);
 
-  sealed class Walk(Chrome c, IBrowser host, Mice mouse, Func<Gate, string, string?> ask, J a, string name, CancellationToken stop) {
+  sealed class Walk(Chrome c, IBrowser host, Mice mouse, Func<Gate, string, string?> ask, J a, string name, CancellationToken stop, string lane) {
     Tab tab = new(); Sheet g = new("", "", false); bool own, front, raised, lent, closed; double? began; HashSet<string> known = [];
     readonly J[] steps = a["steps"].Items.ToArray(); readonly List<string> o = [];
 
@@ -79,13 +79,14 @@ public sealed class Page(IBrowser host, Func<Mice> mouse) : IDisposable {
       return new(string.Join("\n", o), picture, bad);
     }
     async Task Enter() {
-      if (name.ToLowerInvariant() == "front") { tab = await c.Front(stop); front = true; }
+      if (name.ToLowerInvariant() == "front" && lane.Length > 0) throw new PageError("a helper has no page in front: give your tab a name of its own and start with a goto step");
+    if (name.ToLowerInvariant() == "front") { tab = await c.Front(stop); front = true; }
       else {
-        await c.Renew(stop); var begins = steps.Length > 0 && steps[0]["do"].Text == "goto"; var t = c.Named(name, begins);
+        await c.Renew(stop); var begins = steps.Length > 0 && steps[0]["do"].Text == "goto"; var t = c.Named(name, begins, lane);
         if (t == null && !begins) throw new PageError($"no page like \"{name}\". Open now: " + string.Join(" ; ", c.Tabs().Take(24).Select(x => Cut(x.Title.Length > 0 ? x.Title : x.Url, 40))) + ". A page of your own in the background starts with a goto step");
-        tab = t ?? await c.Fresh(name, stop);
+        tab = t ?? await c.Fresh(name, stop, lane);
       }
-      g = await c.Open(tab, stop); own = c.Own(tab.Id);
+      g = await c.Open(tab, stop); own = Mine(tab);
     }
 
     // ---- before and after a change
@@ -106,7 +107,7 @@ public sealed class Page(IBrowser host, Func<Mice> mouse) : IDisposable {
       }
       if (c.OpenedBy(tab.Id, known) is not { } next) return;
       if (lent) { lent = false; c.Post("Emulation.setFocusEmulationEnabled", P(("enabled", false)), g.Id); }
-      if (own) c.Adopt(next.Id); tab = next; g = await c.Open(tab, stop); raised = true; o.Add("(it opened a new tab, and this goes on there)"); var end = Chrome.Now + 3; await Nap(0.15);
+      if (own) c.Adopt(next.Id, lane); tab = next; g = await c.Open(tab, stop); raised = true; o.Add("(it opened a new tab, and this goes on there)"); var end = Chrome.Now + 3; await Nap(0.15);
       while (Chrome.Now < end) { try { if ((await Js("document.readyState !== 'loading' && location.href !== 'about:blank'", 1)).Yes) break; } catch (PageError) { } await Nap(0.05); }
     }
 
@@ -155,9 +156,12 @@ public sealed class Page(IBrowser host, Func<Mice> mouse) : IDisposable {
     async Task Landed(double since, double most) { var end = Chrome.Now + most; while (Chrome.Now < end && !(Moved >= since)) await Nap(0.02); }
 
     // ---- the steps
+    bool Mine(Tab t) => c.Own(t.Id, lane);
     async Task<string> Step(J s) {
       var v = s["value"].Raw switch { string t => t, double n => F(n), bool b => b ? "true" : "false", _ => "" };
       if (Asks != null && s["do"].Text != "dialog") throw new PageError("the page asks");
+    if (lane.Length > 0 && !own && !(s["do"].Text == "wait" || s["do"].Text == "api" && s["method"].Text.ToUpperInvariant() is "" or "GET")) throw new PageError($"\"{tab!.Title}\" is the user's own open page: a helper may only read there. Open the address in a tab of your own (another name, start with goto)");
+    if (lane.Length > 0 && s["do"].Text == "show") throw new PageError("a helper has no screen: put what you found in your answer");
       switch (s["do"].Text) {
         case "goto": return await Goto(s["url"].Text.Trim());
         case "back": Act(); await Js("history.back()"); return "went back";
@@ -230,7 +234,7 @@ public sealed class Page(IBrowser host, Func<Mice> mouse) : IDisposable {
       if (mouse == Mice.Show) throw new PageError("the user chose to see the work on the screen: open it with act"); known = c.Known(); await Task.Run(() => host.Visit(url, stop), stop); var want = Chrome.Flat(url);
       for (var i = 0; i < 60; i++) {
         await Nap(0.05); Tab? at = null; try { at = await c.Front(stop); } catch (PageError) { } if (at == null || !(Host(at.Url) == Host(url) || i > 30) || at.Url is "about:blank" or "") continue;
-        tab = at; g = await c.Open(tab, stop); own = c.Own(tab.Id); lent = false; raised = true; began = t; return "opened " + Host(url);
+        tab = at; g = await c.Open(tab, stop); own = Mine(tab); lent = false; raised = true; began = t; return "opened " + Host(url);
       }
       throw new PageError($"{Host(url)} was sent to the browser, and it is not in front yet; look");
     }

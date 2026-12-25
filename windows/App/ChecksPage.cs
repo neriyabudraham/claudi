@@ -29,8 +29,9 @@ sealed partial class Checks {
   async Task Inside(string name, string exe, string url) {
     var data = Path.Combine(folder, "browser-" + name); Directory.CreateDirectory(data); var rest = $"--user-data-dir=\"{data}\" --no-first-run --no-default-browser-check --disable-sync --hide-crash-restore-bubble";
     void Go(string more) { using var p = Process.Start(new ProcessStartInfo(exe, rest + " " + more) { UseShellExecute = false }); }
-    var asked = new List<string>(); using var page = new Page(new Browser((u, _) => Go("\"" + u + "\""), data), () => Mice.Smart); using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+    var asked = new List<string>(); var browser = new Browser((u, _) => Go("\"" + u + "\""), data); using var page = new Page(browser, () => Mice.Smart); using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
     async Task<Reply> Ask(string tab, bool image, params (string, object?)[][] steps) {
+      if (tab == "front") await Until(() => browser.Raise("חנות הבדיקה"), 5);       // a window of the computer itself may have come over it
       var a = new Dictionary<string, object?> { ["tab"] = tab, ["image"] = image, ["steps"] = steps.Select(s => s.ToDictionary(x => x.Item1, x => x.Item2)).Cast<object?>().ToList() };
       return await Task.Run(() => page.Do(Json.Parse(Json.Write(a)), (g, what) => { lock (asked) asked.Add(g + ": " + what); return "HELD " + what; }, stop.Token));
     }
