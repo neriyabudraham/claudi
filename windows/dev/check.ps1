@@ -1,7 +1,7 @@
 # The app checks itself: check.ps1 <name of the results> [what else to pass to the app]. Beside the tests, with a stand-in for the model.
 param([string]$name, [int]$seconds, [string[]]$more = @())
 $here = Split-Path $PSCommandPath; New-Item -ItemType Directory -Force shots | Out-Null; [Console]::OutputEncoding = [Text.Encoding]::UTF8
-Get-Process WWAHost, CloudExperienceHostBroker, SearchHost -ErrorAction SilentlyContinue | Stop-Process -Force # what a new Windows opens over the screen
+Get-Process WWAHost, CloudExperienceHostBroker, SearchHost, wsl, WindowsTerminal, OpenConsole -ErrorAction SilentlyContinue | Stop-Process -Force # what a new Windows opens over the screen
 $mind = Start-Process node -ArgumentList "$here/mind.mjs", '8471' -RedirectStandardOutput "shots/$name-mind.log" -PassThru -WindowStyle Hidden
 $env:ANTHROPIC_BASE_URL = 'http://127.0.0.1:8471'; $env:ANTHROPIC_API_KEY = 'nobody'; $began = Get-Date
 $p = Start-Process got/Claudi-windows-unsigned/Claudi.exe -ArgumentList (@('--check', "$pwd\shots\$name.json", '--shots', "$pwd\shots", '--brain') + $more) -PassThru

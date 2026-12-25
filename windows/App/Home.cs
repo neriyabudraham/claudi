@@ -83,7 +83,7 @@ static class Home {
   public static int Remove(bool quiet) {
     var all = false; if (!quiet) { _ = new Application { Resources = Look.Styles(), ShutdownMode = ShutdownMode.OnExplicitShutdown }; var w = new Farewell(); w.ShowDialog(); if (!w.Yes) return 0; all = w.All; }
     using var one = new Mutex(false, @"Local\Claudi"); if (!Alone(one)) return 1;
-    using (var k = Registry.CurrentUser.OpenSubKey(Auto, true)) k?.DeleteValue("Claudi", false); Registry.CurrentUser.DeleteSubKeyTree(Listed, false);
+    using (var k = Registry.CurrentUser.OpenSubKey(Auto, true)) k?.DeleteValue("Claudi", false); Registry.CurrentUser.DeleteSubKeyTree(Listed, false); Claudi.Link.Unregister();
     Gone(() => File.Delete(Shortcut)); Gone(() => Directory.Delete(all ? Data : Path.Combine(Data, "hearing"), true)); Swap.Tidy(Exe);
     if (Here) {
       // A program cannot delete itself while it runs: it steps aside, and a moment later it is deleted, with the letters that its window still holds.

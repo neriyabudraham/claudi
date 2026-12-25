@@ -17,28 +17,36 @@ public sealed class Agent : IDisposable {
 
   public Agent(string folder, string home, string windows, IHands hands) {
     Store = new(folder); Runs = new(home); Tools = new(Store, Talk, Runs, hands); mcp = new(Tools.List, Tools.Call);
-    mouse = Pointer.Of(Store); Brain = new(q, Path.Combine(folder, "run")) { Url = $"http://127.0.0.1:{mcp.Port}/mcp?lane=main", Key = mcp.Key, Working = () => Tools.Working, Model = () => Store.Text("model", "claude-opus-5-6"), System = () => Prompt.System(Store, windows, DateTime.Now) + Past() };
+    mouse = Pointer.Of(Store); Tools.Kept += () => q.Post(() => known = Held()); Brain = new(q, Path.Combine(folder, "run")) { Url = $"http://127.0.0.1:{mcp.Port}/mcp?lane=main", Key = mcp.Key, Working = () => Tools.Working, Model = () => Store.Text("model", "claude-opus-5-6"), System = () => { known = Held(); return Prompt.System(Store, windows, DateTime.Now) + Past(); } };
     Brain.Word += w => { if (w == "\n" && (text.Length == 0 || text[text.Length - 1] == '\n')) return; text.Append(w); if (w.Trim().Length > 0) any = true; Show(); };
     Brain.Tool += n => { used = true; any = false; Doing?.Invoke(n); };
     Brain.Done += End; Brain.Missing += () => { Missing?.Invoke(); Busy?.Invoke(false); };
-    Brain.Trouble += w => { Keep("Claudi", Last()); Talk.Ended(""); Busy?.Invoke(false); Trouble?.Invoke(w); };
+    Brain.Trouble += w => { Keep("Claudi", Last()); Store.Shared.Answered(Last()); Talk.Ended(""); Busy?.Invoke(false); Trouble?.Invoke(w); };
     Brain.Retry += w => Trouble?.Invoke(w.Split(["אפשר לנסות"], StringSplitOptions.None)[0].Trim() + " מנסה שוב…");
     Tools.Released += () => q.Post(() => Released?.Invoke());
-    Runs.Finished += note => q.Post(() => { if (!Brain.Busy) Begin(); used = true; Brain.Say(note); });
+    Runs.Finished += note => q.Post(() => { if (!Brain.Busy) { Begin(); Talk.Alone(); } used = true; Brain.Say(note); });
   }
   public void Start() => q.Post(Brain.Start);
-  public void Dispose() { Tools.Stop(); Runs.EndAll(); mcp.Dispose(); var done = new System.Threading.ManualResetEventSlim(); q.Post(() => { Brain.Dispose(); done.Set(); }); done.Wait(2000); }
+  public void Dispose() { Tools.Stop(); Runs.EndAll(); mcp.Dispose(); var done = new System.Threading.ManualResetEventSlim(); q.Post(() => { if (Brain.Busy) Store.Shared.Answered(text.ToString()); Brain.Dispose(); done.Set(); }); done.Wait(2000); Store.Shared.Flush(); }
 
   void Begin() { text.Clear(); used = nudged = any = false; Busy?.Invoke(true); }
   /// <summary>The user's own words. In the middle of work they join it.</summary>
   Mice mouse;
   public void Ask(string s) => q.Post(() => {
-    s = s.Trim(); if (s.Length == 0) return; Talk.Said(s, !Brain.Busy); Keep("User", s);
+    s = s.Trim(); if (s.Length == 0) return; Talk.Said(s, !Brain.Busy); Store.Shared.Said(s, Brain.Busy); Keep("User", s);
     if (!Brain.Busy) Begin(); else { text.Clear(); nudged = false; }
     // The rules were given when the conversation began; a choice that changed since then goes with the next words.
-    var m = Pointer.Of(Store); if (m != mouse) { mouse = m; s = "(From the settings of Claudi, not the user's words: " + Pointer.Rule(m) + ")\n\n" + s; }
+    var m = Pointer.Of(Store); var news = News(); if (m != mouse) { mouse = m; news = Pointer.Rule(m) + (news.Length > 0 ? "\n" + news : ""); }
+    if (news.Length > 0) s = "(From the settings of Claudi, not the user's words: " + news + ")\n\n" + s;
     Brain.Say(s);
   });
+  // The instructions and the memory as Claude has them. They change in the settings, and on the user's other computers.
+  List<string> known = [];
+  List<string> Held() => Store.Lines(true).Select(x => "- standing instruction: " + x).Concat(Store.Lines(false).Select(x => "- memory: " + x)).ToList();
+  string News() {
+    var now = Held(); var more = now.Except(known).ToList(); var less = known.Except(now).ToList(); known = now; if (more.Count + less.Count == 0) return "";
+    return Shared.Cut((more.Count > 0 ? "From now on also:\n" + string.Join("\n", more) : "") + (more.Count > 0 && less.Count > 0 ? "\n" : "") + (less.Count > 0 ? "No longer in force:\n" + string.Join("\n", less) : ""), 6000);
+  }
   public void Stop() { Tools.Stop(); q.Post(() => { stopping = Brain.Busy; Brain.Stop(); }); }
   public void Renew() { Tools.Stop(); q.Post(() => { past.Clear(); Brain.Renew(); Busy?.Invoke(false); }); }
   /// <summary>The same conversation on a new line: another model, another account.</summary>
@@ -53,7 +61,7 @@ public sealed class Agent : IDisposable {
     var last = Last(); var hanging = Runs.Going.Count == 0 && (used && !any || any && Conversation.Promises(last));
     if (hanging && !nudged && !stopping) { nudged = true; Log.Write("agent: ended without an answer, asked to go on"); Brain.Say(Nudge); return; }
     if (used && !any && !stopping && Runs.Going.Count == 0) { text.Append("\n" + Silent); Show(); }
-    stopping = false; Keep("Claudi", text.ToString().Trim()); Talk.Ended(text.ToString()); Busy?.Invoke(false);
+    stopping = false; Keep("Claudi", text.ToString().Trim()); Store.Shared.Answered(text.ToString()); Talk.Ended(text.ToString()); Busy?.Invoke(false);
   }
 
 }

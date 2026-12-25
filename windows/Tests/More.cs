@@ -39,7 +39,7 @@ static partial class Tests {
   }
   static async Task Talking(string home) {
     using var o = new One(home, "talk"); o.A.Start();
-    Is(await o.Ask("שלום") == "שלום לך", "an answer"); Is(await o.Ask("זיכרון") == "נשמר: kept", "a tool: " + string.Join("|", o.A.Store.Lines(false))); Is(o.A.Store.Lines(false).SequenceEqual(new[] { "אוהב תה" }), "the tool did it");
+    Is(await o.Ask("שלום") == "שלום לך", "an answer"); Is(await o.Ask("זיכרון") == "נשמר: saved as memory", "a tool: " + string.Join("|", o.A.Store.Lines(false))); Is(o.A.Store.Lines(false).SequenceEqual(new[] { "אוהב תה" }), "the tool did it");
     Is((await o.Ask("שתיקה פעם")).EndsWith("סיימתי, הכול תקין."), "silence is asked about once"); Is((await o.Ask("שתיקה תמיד")).EndsWith(Agent.Silent), "a stop without a word is told");
     Is((await o.Ask("כלי שליחה")).Contains("CONFIRM"), "sending that nobody asked for is held"); Is((await o.Ask("תשלח לו את זה, כלי שליחה")).Contains("done"), "sending that was asked for goes");
     var w = o.Ask("לאט"); await Task.Delay(700); var t = Stopwatch.StartNew(); o.A.Stop(); await w; Is(t.ElapsedMilliseconds < 3000 && !o.Busy, "stop: " + t.ElapsedMilliseconds); Is(await o.Ask("שלום") == "שלום לך", "after a stop");

@@ -18,7 +18,7 @@ public sealed partial class Stage : IDisposable {
   const string Auto = @"Software\Microsoft\Windows\CurrentVersion\Run";
   static readonly (string Id, string Name)[] Models = [("claude-opus-5-6", "Opus 5.6, הכי חכם"), ("claude-sonnet-5-6", "Sonnet 5.6, מאוזן"), ("claude-haiku-5-5", "Haiku 5.5, הכי מהיר")];
 
-  public Stage(string folder) {
+  public Stage(string folder, System.Net.Http.HttpMessageHandler? by = null) {
     Agent = new(folder, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Version(), Hands); store = Agent.Store;
     Sound = new(store, folder); Ball = new(store); Card = new(Ball, Look.Font(folder)); Ball.Show(); Win.Mine = [Ball.Handle, Card.Handle];
     rest = new() { Interval = TimeSpan.FromMinutes(3) }; rest.Tick += (_, _) => { rest.Stop(); if (!busy && !Card.IsVisible) Ball.Body.Mood = Mood.Asleep; };
@@ -38,13 +38,13 @@ public sealed partial class Stage : IDisposable {
     Sound.Bye += () => { Card.Written(); Card.Asked(""); Card.Answer("סגור."); Sound.Say("סגור."); }; Sound.Changed += Ears;
     Sound.Loud += v => Ball.Body.Voice = Ball.Body.Mood is Mood.Listening or Mood.Speaking ? v : 0;
     Sound.Talking += on => { if (!on) Ball.Body.Voice = 0; if (!acting && Ball.Body.Mood != Mood.Trouble) Ball.Body.Mood = on ? Mood.Speaking : busy ? Mood.Thinking : Sound.IsOpen ? Mood.Listening : Mood.Ready; };
-    Hands.Chosen = () => Pointer.Of(store); Hands.Calm = Body.Calm; Ball.Body.Mood = Mood.Ready;
+    Hands.Chosen = () => Pointer.Of(store); Hands.Calm = Body.Calm; Ball.Body.Mood = Mood.Ready; Belong(folder, by);
   }
   void On(Action f) => ui.BeginInvoke(f);
-  public void Start() { Agent.Start(); Sound.Start(); Watch(); if (store.Yes("met")) return; store.Set("met", true); Card.Asked(""); Card.Answer("היי, אני קלודי. כותבים לי מה צריך, ואני עושה את זה במחשב. פותחים אותי בלחיצה עליי" + (Keys.Name.Length > 0 ? " או ב-\u2066" + Keys.Name + "\u2069" : "") + "."); }
+  public void Start() { Agent.Start(); Sound.Start(); Watch(); Meet(); if (store.Yes("met")) return; store.Set("met", true); Card.Asked(""); Card.Answer("היי, אני קלודי. כותבים לי מה צריך, ואני עושה את זה במחשב. פותחים אותי בלחיצה עליי" + (Keys.Name.Length > 0 ? " או ב-\u2066" + Keys.Name + "\u2069" : "") + "."); }
 
   // ---- the user
-  public void Open() { rest.Stop(); Sound.Open(); if (Offered) Hear(false); if (!busy && Ball.Body.Mood != Mood.Trouble) Ball.Body.Mood = Mood.Listening; Card.Write(); }
+  public void Open() { rest.Stop(); Meet(); Sound.Open(); if (Offered) Hear(false); if (!busy && Ball.Body.Mood != Mood.Trouble) Ball.Body.Mood = Mood.Listening; Card.Write(); }
   void Press() { if (busy) Halt(); else if (Card.Writing) Card.Close(true); else Open(); }
   public void Say(string s) {
     // "Be quiet", "stop" and "update yourself" are for Claudi itself, also when they are written.
@@ -132,5 +132,5 @@ public sealed partial class Stage : IDisposable {
   static void Boot(bool on) { using var k = Registry.CurrentUser.CreateSubKey(Auto); if (on) k.SetValue("Claudi", "\"" + Exe + "\" --quiet"); else k.DeleteValue("Claudi", false); }
   static string Exe => Home.Me;
   static string Version() { using var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"); var b = k?.GetValue("CurrentBuildNumber") as string ?? ""; int.TryParse(b, out var n); return (n >= 22000 ? "Windows 11" : "Windows 10") + " (build " + b + ")"; }
-  public void Dispose() { Log.Write("closing"); watch?.Stop(); Keys.Dispose(); tray.Dispose(); Sound.Dispose(); Agent.Dispose(); }
+  public void Dispose() { Log.Write("closing"); watch?.Stop(); round?.Stop(); Keys.Dispose(); tray.Dispose(); Sound.Dispose(); Agent.Dispose(); me.Dispose(); }
 }

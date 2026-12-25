@@ -18,10 +18,11 @@ static partial class Tests {
   static async Task<int> Main(string[] args) {
     if (args.Length > 0 && args[0] == "--claude") return Fake(args);
     if (args.Length > 1 && args[0] == "--hear") { Real(args[1]); Console.WriteLine($"HEAR good {good} bad {bad}"); return bad; }
+    if (args.Length > 2 && args[0] == "--shared") return await Service(args[1], args.Skip(2).ToArray());
     var home = Path.Combine(Path.GetTempPath(), "claudi-tests-" + Guid.NewGuid().ToString("n")); Directory.CreateDirectory(home);
     try {
       Words(args.Length > 0 ? args[0] : "Tests/words.json"); Shells(); Clicks(); Files(home); Quoting(); Meaning(); Ear(); Aloud(); Mouse(home);
-      await Task.WhenAll(Commands(home), Server(), More(home), Down(home), Renew(home));
+      await Task.WhenAll(Alone(home), Entry(home), Commands(home), Server(), More(home), Down(home), Renew(home));
     } finally { try { Directory.Delete(home, true); } catch (IOException) { } }
     Console.WriteLine($"TESTS good {good} bad {bad}"); return bad;
   }
@@ -66,9 +67,9 @@ static partial class Tests {
     Is(Json.Parse(Json.Write(new Dictionary<string, object?> { ["א\n\""] = new object?[] { 1, "b\\", null, true, 2.5 } }))["א\n\""][1].Text == "b\\", "json writes");
     var s = new Store(Path.Combine(home, "store")); s.Set("model", "x"); s.Set("size", 1.25); s.Set("on", true);
     var t = new Store(s.Folder); Is(t.Text("model", "") == "x" && t.Number("size", 0) == 1.25 && t.Yes("on", false) && t.Text("none", "d") == "d", "settings last");
-    s.Remember("likes tea", false, "", ""); s.Remember("always answer shortly", true, "", ""); s.Remember("likes coffee", false, "likes tea", "");
+    s.Shared.Keep("likes tea", false, "", "", ""); s.Shared.Add(What.Rules, "always answer shortly"); s.Shared.Keep("likes coffee", false, "likes tea", "", ""); s.Shared.Flush(); t = new Store(s.Folder);
     Is(string.Join("|", t.Lines(false)) == "likes coffee" && t.Lines(true).Count() == 1, "memory: " + string.Join("|", t.Lines(false)));
-    s.Remember("", false, "", "likes coffee"); Is(!t.Lines(false).Any(), "forgets");
+    s.Shared.Keep("", false, "", "likes coffee", "forget the coffee"); s.Shared.Flush(); t = new Store(s.Folder); Is(!t.Lines(false).Any(), "forgets");
   }
 
   static void Quoting() {

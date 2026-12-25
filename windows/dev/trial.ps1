@@ -35,6 +35,7 @@ try {
   Is (Until 40 { (Build) -eq 2 -and (Log) -match 'build 2 is up' }) '«תעדכן את עצמך» brings version 2' (Build); Start-Sleep 2; Shot 'fresh'
   Is (@(Up).Count -eq 1) 'one copy runs' @(Up).Count; Is (Until 8 { @(Get-ChildItem (Split-Path $exe)).Count -eq 1 }) 'nothing is left beside it' ((Get-ChildItem (Split-Path $exe)).Name -join ' ')
   Is (Until 8 { (Get-ItemProperty $listed).DisplayVersion -like '*.2' }) 'the list of installed apps knows'
+  $p = Start-Process $exe '--link "claudi://linked?code=x&state=y"' -PassThru; Is ($p.WaitForExit(8000) -and (Until 8 { (Log) -match 'an answer came back, and nobody waited' }) -and @(Up).Count -eq 1 -and -not (Test-Path "$data\link")) 'what the browser brings reaches the running one'
 
   Copy-Item "$here\Claudi-1.exe" $down -Force; $p = Start-Process $down -PassThru; $gone = $p.WaitForExit(10000); Start-Sleep 1; Is ($gone -and (Until 10 { (Build) -eq 2 -and @(Up).Count -eq 1 })) 'an older download opens the installed one' "$gone $(Build) $(@(Up).Count)"
 

@@ -15,7 +15,7 @@ using Gdi = System.Drawing;
 
 namespace Claudi;
 
-public sealed partial class Checks(Stage stage, string folder, string shots) {
+sealed partial class Checks(Stage stage, string folder, string shots, Cloud cloud) {
   readonly List<object?> all = []; int bad;
   void Is(string what, bool ok, string saw = "") { if (!ok) bad++; all.Add(new Dictionary<string, object?> { ["what"] = what, ["ok"] = ok, ["saw"] = Eyes.Clean(saw, 900) }); }
   /// <summary>Told, not judged.</summary>
@@ -28,7 +28,7 @@ public sealed partial class Checks(Stage stage, string folder, string shots) {
 
   public async Task<int> Run(string file, bool brain, string? clips) {
     Directory.CreateDirectory(shots); var t = Stopwatch.StartNew(); var hearing = clips != null; if (!hearing) stage.Agent.Store.Set("ear", true); // the hearing is not offered in the middle of the others
-    foreach (var (name, f) in hearing ? new (string, Func<Task>)[] { ("download", Download), ("hearing", () => Hearing(clips!)), ("voice", () => Voice(clips!, brain)) } : new (string, Func<Task>)[] { ("body", Look), ("windows", Windows), ("hands", Hand), ("shell", Shell), ("keys", Keys), ("settings", Panel), ("claude", brain ? Claude : () => Task.CompletedTask) })
+    foreach (var (name, f) in hearing ? new (string, Func<Task>)[] { ("download", Download), ("hearing", () => Hearing(clips!)), ("voice", () => Voice(clips!, brain)) } : new (string, Func<Task>)[] { ("body", Look), ("windows", Windows), ("hands", Hand), ("shell", Shell), ("keys", Keys), ("settings", Panel), ("account", Mine), ("claude", brain ? Claude : () => Task.CompletedTask) })
       try { await f(); } catch (Exception e) { Is(name + " ran to its end", false, e.ToString()); Shot("wrong-" + name); }
     var log = Log.Path != null && File.Exists(Log.Path) ? File.ReadAllText(Log.Path) : ""; Is("nothing crashed", !log.Contains("crash:") && !log.Contains("window:"), log);
     File.WriteAllText(file, Json.Write(new Dictionary<string, object?> { ["good"] = (double)all.Cast<Dictionary<string, object?>>().Count(c => c["ok"] is true), ["bad"] = (double)bad, ["seconds"] = Math.Round(t.Elapsed.TotalSeconds, 1), ["checks"] = all, ["log"] = log })); return bad;
@@ -57,6 +57,8 @@ public sealed partial class Checks(Stage stage, string folder, string shots) {
   static int Warm(Gdi.Bitmap b) { var n = 0; for (var y = 0; y < b.Height; y += 2) for (var x = 0; x < b.Width; x += 2) { var c = b.GetPixel(x, y); if (c.R > 150 && c.R > c.B + 60 && c.G < c.R - 40) n++; } return n; }
 
   async Task Hand() {
+    // A new Windows may open a window of its own over the program just now (seen: the installer of WSL). It is their screen, so the program is brought back like a user would.
+    if (Win.App(Win.Foreground).IndexOf("notepad", StringComparison.OrdinalIgnoreCase) < 0) { Console.WriteLine("in front was: " + Win.App(Win.Foreground) + " " + Win.Title(Win.Foreground)); await Do(S(("do", "open"), ("app", "notepad"))); }
     const string words = "שלום, זה קלודי. Hello 123"; var t = Stopwatch.StartNew(); var r = await Do(S(("do", "type"), ("text", words))); Is("typing arrives, in Hebrew too", Written().Contains(words), Written() + " | " + r.Text); Is("a step is quick", t.ElapsedMilliseconds < 4000, t.ElapsedMilliseconds + " ms");
     r = await Do(S(("do", "type"), ("text", "שורה חדשה"), ("clear", true))); Is("clear replaces what was there", Written().Trim() == "שורה חדשה", Written()); r = await Do(S(("do", "key"), ("keys", "ctrl+z"))); Is("keys work", Written().Trim() != "שורה חדשה", Written());
     var v = await Task.Run(() => stage.Hands.Eyes.Read()); Is("the window is read in numbered lines", v.Nodes.Count(n => n.Shown) >= 4 && v.Trouble == null, v.Nodes.Count + " " + stage.Hands.Eyes.Tell(v, true)); Is("Claudi does not read itself", v.App.IndexOf("claudi", StringComparison.OrdinalIgnoreCase) < 0, v.App);
@@ -91,7 +93,7 @@ public sealed partial class Checks(Stage stage, string folder, string shots) {
 
   /// <summary>The settings window: every choice works at once, and what changed elsewhere is seen in it.</summary>
   async Task Panel() {
-    var s = stage.Agent.Store; var had = s.Lines(true).Count; s.Set("pointer", "smart"); for (var i = 0; i < 7; i++) s.Remember("הנחיה לבדיקה " + (i + 1), true, "", ""); s.Remember("המסמכים נמצאים בתיקייה עבודה", false, "", ""); stage.Say("תפתח את ההגדרות של קלודי"); await Task.Delay(900);
+    var s = stage.Agent.Store; var had = s.Lines(true).Count; s.Set("pointer", "smart"); for (var i = 0; i < 7; i++) s.Shared.Add(What.Rules, "הנחיה לבדיקה " + (i + 1)); s.Shared.Add(What.Notes, "המסמכים נמצאים בתיקייה עבודה"); stage.Say("תפתח את ההגדרות של קלודי"); await Task.Delay(900);
     var w = stage.Panel; Is("asking for the settings opens them", w is { IsVisible: true }, "" + w); if (w == null) return; var d = System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(w).Handle).WorkingArea; var at = w.PointToScreen(new Point(0, 0)); Is("the window fits the screen", w.ActualHeight <= SystemParameters.WorkArea.Height && w.ActualWidth <= SystemParameters.WorkArea.Width, w.ActualWidth + "x" + w.ActualHeight + " in " + d + " " + at);
     List<T> All<T>() where T : DependencyObject { var l = new List<T>(); void Into(DependencyObject o) { for (var i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) { var c = VisualTreeHelper.GetChild(o, i); if (c is T t) l.Add(t); Into(c); } } Into(w!); return l; }
     string Name(DependencyObject o) => System.Windows.Automation.AutomationProperties.GetName(o) is { Length: > 0 } n ? n : (o as ContentControl)?.Content as string ?? ""; void Press(System.Windows.Controls.Primitives.ButtonBase b) => b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, b));
@@ -101,7 +103,7 @@ public sealed partial class Checks(Stage stage, string folder, string shots) {
     Is("nothing here is without a name", All<Control>().Where(c => c.Focusable && c is Button or CheckBox or RadioButton or TextBox).All(c => Name(c).Length > 0)); Is("everything is big enough to press", All<Button>().Where(b => b.IsVisible).All(b => b.ActualHeight >= 44), string.Join(",", All<Button>().Select(b => Name(b) + " " + b.ActualHeight).Take(4)));
     var scroll = All<ScrollViewer>().First(); var gone = All<Button>().First(b => Name(b) == "למחוק: הנחיה לבדיקה 2"); Press(gone); await Task.Delay(200); Is("one line is deleted", !s.Lines(true).Contains("הנחיה לבדיקה 2") && s.Lines(true).Count == had + 6, string.Join("|", s.Lines(true)));
     var box = All<TextBox>().First(); box.Text = "לענות בקצרה"; Press(All<Button>().First(b => Name(b) == "להוסיף הנחיה")); Is("a line is added", s.Lines(true).Contains("לענות בקצרה") && box.Text == ""); Press(All<Button>().First(b => Name(b).StartsWith("להציג את כל"))); await Task.Delay(300); Is("and all of them can be seen", All<Button>().Any(b => Name(b) == "למחוק: לענות בקצרה"));
-    for (var i = 2; i < 6 && scroll.VerticalOffset < scroll.ScrollableHeight - 1; i++) { scroll.ScrollToVerticalOffset(scroll.VerticalOffset + scroll.ViewportHeight * 0.9); await Task.Delay(250); Shot("settings-" + i); }
+    for (var i = 2; i < 9 && scroll.VerticalOffset < scroll.ScrollableHeight - 1; i++) { scroll.ScrollToVerticalOffset(scroll.VerticalOffset + scroll.ViewportHeight * 0.9); await Task.Delay(250); Shot("settings-" + i); }
     var r = await Do(S(("do", "wait"), ("seconds", 0.2))); Is("while Claudi works the window goes aside", await Until(() => w.WindowState == WindowState.Minimized, 3), w.WindowState + " " + r.Text); stage.Settings(); Is("asked again, it is the same window", stage.Panel == w && await Until(() => w.WindowState == WindowState.Normal, 2)); w.Close(); Is("and it closes", stage.Panel == null);
     foreach (var l in s.Lines(true).Skip(had).ToList()) s.Drop(true, l); s.Drop(false, "המסמכים נמצאים בתיקייה עבודה"); stage.Card.Close(true); await Task.Delay(300);
   }

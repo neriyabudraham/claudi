@@ -111,6 +111,10 @@ public sealed class Conversation {
   readonly object key = new();
   readonly List<(string text, DateTime at)> said = [];
   readonly List<string> turn = [];
+  /// <summary>The user's own words in this turn. Nothing when an answer of a background job began it.</summary>
+  public string Spoke { get { lock (key) return own ? string.Join("\n", turn) : ""; } }
+  public void Alone() { lock (key) own = false; }
+  bool own;
   string? asked, replied; Held? held;
   public Func<DateTime> Now = () => DateTime.UtcNow;
 
@@ -118,7 +122,7 @@ public sealed class Conversation {
   public void Said(string s, bool fresh) {
     lock (key) {
       if (fresh) { turn.Clear(); replied = asked; asked = null; }
-      turn.Add(s); said.Add((s, Now())); if (said.Count > 60) said.RemoveAt(0);
+      own = true; turn.Add(s); said.Add((s, Now())); if (said.Count > 60) said.RemoveAt(0);
     }
   }
   /// <summary>How his own turn ended: with a question, their next word may be the answer to it.</summary>

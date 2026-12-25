@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace Claudi;
 
-public sealed partial class Checks {
+sealed partial class Checks {
   readonly List<string> heard = []; int Percent => Regex.Match(stage.Card.Doing, @"(\d+)%") is { Success: true } m ? int.Parse(m.Groups[1].Value) : -1;
 
   async Task Download() {

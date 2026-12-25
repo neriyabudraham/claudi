@@ -15,7 +15,7 @@ public interface IHands {
 
 public sealed class Tools(Store store, Conversation talk, Runs runs, IHands hands) {
   readonly SemaphoreSlim one = new(1); CancellationTokenSource stop = new(); int open;
-  public event Action? Released;
+  public event Action? Released, Kept;
   public bool Working => Volatile.Read(ref open) > 0;
   /// <summary>Whatever is being done with the hands or waited for stops now. What runs in the background goes on.</summary>
   public void Stop() { var old = Interlocked.Exchange(ref stop, new CancellationTokenSource()); old.Cancel(); }
@@ -55,7 +55,7 @@ public sealed class Tools(Store store, Conversation talk, Runs runs, IHands hand
           var c = a["command"].Text; if (c.Trim().Length == 0) return new("ERROR: command is missing", null, true);
           if (Gate.Shell(c) is { } g && Ask(g, c.Length > 160 ? c.Substring(0, 160) + "…" : c) is { } no) return new(no);
           return Plain(await runs.Run(c, a["background"].Yes, a["title"].Text, s).ConfigureAwait(false));
-        case "remember": return Plain(store.Remember(a["fact"].Text, a["rule"].Yes, a["instead"].Text, a["forget"].Text));
+        case "remember": var kept = store.Shared.Keep(a["fact"].Text, a["rule"].Yes, a["instead"].Text, a["forget"].Text, talk.Spoke); Kept?.Invoke(); return Plain(kept);
         case "release": Released?.Invoke(); return new("done; say nothing more");
         default: return new("ERROR: no tool named " + name, null, true);
       }

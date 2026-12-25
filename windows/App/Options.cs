@@ -24,7 +24,7 @@ public sealed partial class Stage {
   }
   public Window? Panel => options;
 
-  sealed class Options : Window {
+  sealed partial class Options : Window {
     readonly Stage at; readonly StackPanel page = new() { Margin = new(22, 18, 22, 22) }; readonly List<Action> fresh = []; readonly DispatcherTimer each = new() { Interval = TimeSpan.FromSeconds(1) };
     bool? inside; bool asking, demo; DateTime asked; const int Few = 6;
 
@@ -32,16 +32,16 @@ public sealed partial class Stage {
       at = stage; Title = "קלודי, הגדרות"; FlowDirection = FlowDirection.RightToLeft; Background = Look.Floor; Foreground = Look.Ink; FontFamily = Look.Font(at.store.Folder); FontSize = 15.5; UseLayoutRounding = true;
       var room = SystemParameters.WorkArea; Width = Math.Min(580, room.Width - 20); Height = Math.Min(760, room.Height - 30); MinWidth = 340; MinHeight = 320; WindowStartupLocation = WindowStartupLocation.CenterScreen;
       using (var s = typeof(Stage).Assembly.GetManifestResourceStream("claudi.ico")) if (s != null) Icon = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-      Mouse(); if (at.Sound.Can) Voices(); Lines(true); Lines(false); Account(); Program(); Foot();
+      Mouse(); if (at.Sound.Can) Voices(); Lines(true); Lines(false); Past(); Mine(); Account(); Program(); Foot();
       Content = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
       SourceInitialized += (_, _) => { var h = new WindowInteropHelper(this).Handle; Win.Dark(h); Win.Mine = [at.Ball.Handle, at.Card.Handle, h]; };
       // While Claudi works on the screen this window is not in its way.
       void Aside(bool on) => Dispatcher.BeginInvoke(() => { if (on && !demo) WindowState = WindowState.Minimized; }); at.Hands.Using += Aside;
-      each.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) Fresh(); }; each.Start(); Activated += (_, _) => { Who(); Fresh(); }; Closed += (_, _) => { each.Stop(); at.Hands.Using -= Aside; };
+      each.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) Fresh(); }; each.Start(); Activated += (_, _) => { Who(); at.Meet(); Fresh(); }; Closed += (_, _) => { each.Stop(); at.Hands.Using -= Aside; };
       PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } }; Fresh();
     }
     public void Up() { if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); }
-    void Fresh() { foreach (var f in fresh) f(); }
+    internal void Fresh() { foreach (var f in fresh) f(); }
 
     // ---- the parts
     static TextBlock Words(string s, double size, Brush color, double under = 0, bool bold = false) => new() { Text = s, FontSize = size, Foreground = color, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, under), FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal };
@@ -83,24 +83,22 @@ public sealed partial class Stage {
     // ---- what to hold to, and what is remembered
     void Lines(bool rule) {
       var b = rule ? Block("הנחיות", "איך לעבוד. קלודי פועל לפיהן תמיד.") : Block("זיכרון", "מה שקלודי יודע. הוא גם מוסיף לכאן בעצמו כשמבקשים ממנו לזכור.");
-      var list = new StackPanel(); b.Children.Add(list); var whole = false; string? shown = null;
+      var list = new StackPanel(); b.Children.Add(list); var whole = false; string? shown = null; var note = Words("", 14.5, Look.Coral); note.Margin = new(0, 6, 0, 0); note.Visibility = Visibility.Collapsed; AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite); void Say(string x) => Put(note, x);
       void Draw() {
         var all = at.store.Lines(rule); var now = whole + "\n" + string.Join("\n", all); if (now == shown) return; shown = now; list.Children.Clear();
         foreach (var line in whole ? all : all.Take(Few)) {
-          var x = Look.Button("למחוק", false, () => { at.store.Drop(rule, line); Told(); Draw(); }); AutomationProperties.SetName(x, "למחוק: " + line); x.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(x, Dock.Right);
+          var x = Look.Button("למחוק", false, () => { at.store.Drop(rule, line); Say(""); Draw(); }); AutomationProperties.SetName(x, "למחוק: " + line); x.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(x, Dock.Right);
           var t = Words(line, 15.5, Look.Ink); t.VerticalAlignment = VerticalAlignment.Center; t.Margin = new(0, 0, 12, 0); var row = new DockPanel { Margin = new(0, 0, 0, 8) }; row.Children.Add(x); row.Children.Add(t); list.Children.Add(row);
         }
         if (all.Count > Few) list.Children.Add(Row(Look.Button(whole ? "להציג פחות" : "להציג את כל " + all.Count, false, () => { whole = !whole; Draw(); })));
       }
-      fresh.Add(Draw); var box = new TextBox { MaxLength = 400, Padding = new(12, 10, 12, 10), MinHeight = 44, FontSize = 15.5, VerticalContentAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(box, rule ? "הנחיה חדשה" : "דבר חדש לזכור");
+      fresh.Add(Draw); var box = new TextBox { MaxLength = Shared.Long(rule ? What.Rules : What.Notes), Padding = new(12, 10, 12, 10), MinHeight = 44, FontSize = 15.5, VerticalContentAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(box, rule ? "הנחיה חדשה" : "דבר חדש לזכור");
       var hint = Words(rule ? "הנחיה חדשה" : "משהו שכדאי לזכור", 15.5, Look.Dim); hint.IsHitTestVisible = false; hint.Margin = new(14, 0, 14, 0); hint.VerticalAlignment = VerticalAlignment.Center; box.TextChanged += (_, _) => hint.Visibility = box.Text.Length > 0 ? Visibility.Hidden : Visibility.Visible;
-      void Add() { if (box.Text.Trim().Length == 0) { box.Focus(); return; } at.store.Remember(box.Text, rule, "", ""); box.Clear(); Told(); Draw(); box.Focus(); }
+      void Add() { if (box.Text.Trim().Length == 0) { box.Focus(); return; } var r = at.store.Shared.Add(rule ? What.Rules : What.Notes, box.Text); if (r is Added.Saved or Added.Known) box.Clear(); Say(r == Added.Known ? "זה כבר רשום." : r == Added.Full ? "יש כאן מקום ל-" + Shared.Most(rule ? What.Rules : What.Notes) + " שורות. כדי להוסיף צריך למחוק אחת." : ""); Draw(); box.Focus(); }
       box.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Add(); } }; var over = new Grid(); over.Children.Add(box); over.Children.Add(hint);
       var frame = new Border { CornerRadius = new(12), BorderThickness = new(2), BorderBrush = Look.Edge, Child = over }; box.GotKeyboardFocus += (_, _) => frame.BorderBrush = Look.Ink; box.LostKeyboardFocus += (_, _) => frame.BorderBrush = Look.Edge;
-      var add = Look.Button("להוסיף", false, Add); AutomationProperties.SetName(add, rule ? "להוסיף הנחיה" : "להוסיף לזיכרון"); add.Margin = new(10, 0, 0, 0); DockPanel.SetDock(add, Dock.Right); var line = new DockPanel { Margin = new(0, 4, 0, 0) }; line.Children.Add(add); line.Children.Add(frame); b.Children.Add(line);
+      var add = Look.Button("להוסיף", false, Add); AutomationProperties.SetName(add, rule ? "להוסיף הנחיה" : "להוסיף לזיכרון"); add.Margin = new(10, 0, 0, 0); DockPanel.SetDock(add, Dock.Right); var line = new DockPanel { Margin = new(0, 4, 0, 0) }; line.Children.Add(add); line.Children.Add(frame); b.Children.Add(line); b.Children.Add(note);
     }
-    /// <summary>The conversation takes the change in at once, unless it is in the middle of something; then the next one does.</summary>
-    void Told() { if (!at.Works) at.Agent.Redial(); }
 
     // ---- Claude
     void Account() {
