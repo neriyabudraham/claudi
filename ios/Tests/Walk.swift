@@ -92,6 +92,7 @@ final class Walk: XCTestCase {
     see("המכשיר הזה")
     tap("הוספת מכשיר")
     tap("יצירת קישור")
+    unlock()
     see("קוד לסריקה במכשיר החדש")
     picture("code")
     let waiting = (try await state()["invites"] as? [String: [String: Any]] ?? [:]).first { $0.value["done"] == nil }?.key ?? ""
@@ -250,6 +251,20 @@ final class Walk: XCTestCase {
     XCUIDevice.shared.system.open(url)
     let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
     if alert.waitForExistence(timeout: 5) { alert.buttons.element(boundBy: alert.buttons.count - 1).tap() }
+  }
+
+  /// The iPhone asks for its owner's code before a device is added. A simulator takes any code.
+  @MainActor private func unlock(file: StaticString = #filePath, line: UInt = #line) {
+    let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let field = system.secureTextFields.firstMatch
+    guard field.waitForExistence(timeout: 25) else {
+      print(system.debugDescription)
+      return miss("the question for the iPhone's code", file, line)
+    }
+    picture("owner")
+    field.tap()
+    field.typeText("1234\n")
+    XCTAssert(field.waitForNonExistence(timeout: 15), "the iPhone still asks for its code", file: file, line: line)
   }
 
   /// The system's own questions, each answered with its first button: "Don't Allow".
