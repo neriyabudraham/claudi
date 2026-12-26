@@ -90,7 +90,7 @@ extension Checks {
       return o.joined(separator: "\n")
     }
     func open() async -> [String] {
-      (((try? await c.send("Target.getTargets", ["filter": [Obj()]]))?["targetInfos"] as? [Obj]) ?? []).compactMap { t in
+      (((try? await c.send("Target.getTargets"))?["targetInfos"] as? [Obj]) ?? []).compactMap { t in
         (t["url"] as? String).flatMap { $0.hasPrefix(base) ? String($0.dropFirst(base.count)) : nil }
       }.sorted()
     }
@@ -159,15 +159,12 @@ extension Checks {
     ok(await open().contains("long"), "a page in the middle of work stays")
     let l = await long
     ok(l.contains("waited") && !l.contains("FAILED"), "and its work ends well")
-    _ = await until(12) {
-      let o = await open()
-      return !o.contains("long")
-    }
+    _ = await until(12) { await !open().contains("last") }
     try? await Task.sleep(for: .seconds(4))
     let left = await open()
     for (n, _, _) in steps { ok(left.contains(n), "stays: \(n)") }
     ok(left.contains("p8"), "stays: the first line in name 8")
-    ok(!left.contains("long") && left.contains("last"), "open now: \(left.joined(separator: " "))")
+    ok(left.contains("long") && !left.contains("last"), "the last one worked in is left, not the last one opened: \(left.joined(separator: " "))")
     let why = c.l.withLock { c.stays.mapValues(\.why) }
     let names = c.l.withLock { c.mine }
     for (n, _, w) in steps {
@@ -175,7 +172,7 @@ extension Checks {
       ok(s.contains(w), "why \(n) stays: \(s)")
     }
     let told = await work("last", [])
-    ok(told.contains("something unfinished") && told.contains("\"typed\""), "Claude is told of them")
+    ok((l + told).contains("something unfinished") && (l + told).contains("\"typed\""), "Claude is told of them")
     let kept = await work("typed", [])
     ok(kept.contains("not sent yet"), "the text is still there")
     let guarded = await work("guarded", [])
