@@ -7,7 +7,7 @@ extension Checks {
     import http.server, sys
     HTML = '''<!doctype html><meta charset=utf-8><title>%s</title><style>@keyframes s{to{transform:rotate(1turn)}} i{display:inline-block;width:20px;height:20px;background:red;animation:s 1s linear infinite}</style><h1>%s</h1>%s
     <form id=f><label>Note <textarea name=note></textarea></label><label>File <input type=file name=file></label></form><label><input type=checkbox> Agree</label><button onclick="fetch('/api/save',{method:'POST',body:JSON.stringify({t:document.querySelector('textarea').value})}).then(()=>{document.querySelector('p').textContent='done'})">Store it</button>
-    <button onclick="confirm('Sure?')">Question</button><button onclick="document.querySelector('dialog').showModal()">Window</button><button onclick="addEventListener('beforeunload',e=>e.preventDefault())">Guard</button><button>Save</button><p>-</p><dialog><h2>Open window</h2><button>OK</button></dialog>
+    <button onclick="confirm('Sure?')">Question</button><button onclick="document.querySelector('dialog').showModal()">Window</button><button onclick="window.addEventListener('beforeunload',e=>e.preventDefault())">Guard</button><button>Save</button><p>-</p><dialog><h2>Open window</h2><button>OK</button></dialog>
     <script>let n=0;(function g(){document.documentElement.dataset.n=++n;requestAnimationFrame(g)})()</script>'''
     class H(http.server.BaseHTTPRequestHandler):
       def out(self, b, t):
