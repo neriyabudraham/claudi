@@ -64,13 +64,19 @@ extension Chrome {
       return (d, r.shut.compactMap { id in all.first { $0.id == id }.map { ($0.key, id) } })
     }
     for g in dim {
-      post("Emulation.setFocusEmulationEnabled", ["enabled": false], in: g.session)
+      doze(g)
       if g.lit { focus(g, true) }
     }  // work may have come back to it this very moment
     for (key, id) in shut {
       await away(key, id)
       l.withLock { _ = closing.remove(id) }
     }
+  }
+  /// Back to the pace of a tab nobody looks at. Chrome shows a hidden page as visible from its first address on, whatever is switched off; stopping it for a moment and letting it go again is what makes it hidden.
+  private func doze(_ g: Sheet) {
+    post("Emulation.setFocusEmulationEnabled", ["enabled": false], in: g.session)
+    guard l.withLock({ list[g.tab]?.type != "page" }) else { return }
+    for s in ["frozen", "active"] { post("Page.setWebLifecycleState", ["state": s], in: g.session) }
   }
   /// Puts one page away, unless something in it would be lost.
   private func away(_ key: String, _ id: String) async {

@@ -65,7 +65,7 @@ public sealed class Agent : IDisposable {
   public void Rest() { Crew.Stop("all"); Runs.EndAll(); }
   /// <summary>Seconds without a word after which he counts as away.</summary>
   public double Away = 900;
-  public void Renew() { Tools.Stop(); Crew.Stop("all"); q.Post(() => { past.Clear(); aside.Clear(); Brain.Renew(); Busy?.Invoke(false); }); }
+  public void Renew() { Tools.Stop(); Crew.Stop("all"); q.Post(() => { past.Clear(); aside.Clear(); Tools.Pages?.Chrome.Forget(); Brain.Renew(); Busy?.Invoke(false); }); }
   /// <summary>The same conversation on a new line: another model, another account.</summary>
   public void Redial() { Tools.Stop(); q.Post(() => { Brain.Renew(); Busy?.Invoke(false); }); }
 
@@ -78,7 +78,7 @@ public sealed class Agent : IDisposable {
     var last = Last(); var hanging = Going.Count == 0 && (used && !any || any && Conversation.Promises(last));
     if (hanging && !nudged && !stopping) { nudged = true; Log.Write("agent: ended without an answer, asked to go on"); Brain.Say(Nudge); return; }
     if (used && !any && !stopping && Going.Count == 0) { text.Append("\n" + Silent); Show(); }
-    stopping = false; Keep("Claudi", text.ToString().Trim()); Store.Shared.Answered(text.ToString()); Talk.Ended(text.ToString()); Tools.Pages?.Drop(); Busy?.Invoke(false);
+    stopping = false; Keep("Claudi", text.ToString().Trim()); Store.Shared.Answered(text.ToString()); Talk.Ended(text.ToString()); Tools.Pages?.Rest(); Busy?.Invoke(false);
     // While he is away the conversation is summed up, so that his next words are answered fast.
     var n = turns; q.Later(Away, () => { if (n == turns && !Brain.Busy) Brain.Pack((int)Store.Number("pack", 150_000)); });
   }

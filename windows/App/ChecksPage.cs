@@ -44,7 +44,7 @@ sealed partial class Checks {
       r = await Ask("front", false, S("click", ("text", "מחיקת הכול"))); Is(name + ": deleting waits for the user", r.Text.Contains("HELD") && asked.Count == 1 && !r.Text.Contains("הכול נמחק"), r.Text);
       var before = Win.Front(); r = await Ask("side", false, S("goto", ("url", url)), S("fill", ("text", "שם מלא"), ("value", "אבי")), S("click", ("text", "שמירה"))); Is(name + ": a page of its own, behind", r.Text.Contains("נשמר: אבי") && (Win.Front() == before || Win.Owner(Win.Front()) != Win.Owner(before)), r.Text + " | in front: " + Win.Title(Win.Front())); Shot("page-behind-" + name);
       r = await Ask("front", false); Is(name + ": the user's page is as it was", r.Text.Contains("דנה") && !r.Text.Contains("אבי"), r.Text);
-      page.Drop(); page.Chrome.Post("Browser.close", null, null); await Until(() => !Win.Title(Win.Front()).Contains("חנות הבדיקה"), 6);
+      page.Rest(); page.Chrome.Post("Browser.close", null, null); await Until(() => !Win.Title(Win.Front()).Contains("חנות הבדיקה"), 6);
     } finally { stop.Cancel(); }
   }
 }

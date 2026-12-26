@@ -200,15 +200,15 @@ extension Checks {
       ok(Paging.asks(["n": n, "len": len, "pw": pw, "asks": words, "at": at], for: to) == w, "\(w ? "a login" : "not a login"): \(at) for \(to)")
     }
     // pages of its own that nobody works in: asleep after a little while, put away after ten minutes
-    let t = Date()
+    let now = Date()
     let ages = Chrome.Ages()
     func own(_ k: String, _ old: Double, hidden: Bool = true, lit: Bool = true, busy: Bool = false, refused: Double? = nil) -> Chrome.Own {
       Chrome.Own(
-        key: k, id: String(k.split(separator: " ").last!), hidden: hidden, lit: lit, busy: busy, used: t.addingTimeInterval(-old),
-        refused: refused.map { t.addingTimeInterval(-$0) })
+        key: k, id: String(k.split(separator: " ").last!), hidden: hidden, lit: lit, busy: busy, used: now.addingTimeInterval(-old),
+        refused: refused.map { now.addingTimeInterval(-$0) })
     }
     func rule(_ a: [Chrome.Own]) -> String {
-      let r = Chrome.idle(a, t, ages)
+      let r = Chrome.idle(a, now, ages)
       return r.dim.sorted().joined(separator: ",") + " | " + r.shut.joined(separator: ",")
     }
     for (what, all, w) in [

@@ -151,12 +151,13 @@
   const aim = o => {
     const e = find(o); if (!e) return null; const k = kind(e, true) || 'text', p = spot(e); clicked = null
     if (/^(click|check)$/.test(o.do)) arm(e)
+    if (/^(click|check|fill|select)$/.test(o.do)) for (const b of saves()) if (off(b)) greyed.add(b)
     const v = e.ownerDocument.defaultView, z = devicePixelRatio
     return { id: num(e), kind: k, name: cut(name(e), 80), on: state(e, k).split(' ')[0], off: off(e), why: off(e) ? why(e) : '', hidden: !face(e), href: e.localName === 'a' ? e.href : '', form: !!(e.form || e.closest('form')), native: e.localName === 'select', ...p, sx: screenX + Math.max(0, (outerWidth - innerWidth) / 2), sy: screenY + outerHeight - innerHeight, z }
   }
-  const tap = i => { const e = get(i); if (!e) return false; e.focus?.({ preventScroll: true }); const p = spot(e), o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: p.x, clientY: p.y, button: 0 }; for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) e.dispatchEvent(new (t[0] === 'p' ? PointerEvent : MouseEvent)(t, { ...o, pointerId: 1, isPrimary: true, buttons: /down/.test(t) ? 1 : 0 })); e.click(); return true }
+  const tap = i => { const e = get(i); if (!e) return false; first(box(e)); e.focus?.({ preventScroll: true }); const p = spot(e), o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: p.x, clientY: p.y, button: 0 }; for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) e.dispatchEvent(new (t[0] === 'p' ? PointerEvent : MouseEvent)(t, { ...o, pointerId: 1, isPrimary: true, buttons: /down/.test(t) ? 1 : 0 })); e.click(); return true }
   const focus = i => { const e = get(i); if (!e) return null; e.focus({ preventScroll: true }); if (e.select && !/^(date|time|datetime-local|month|week|color|number)$/.test(e.type)) e.select(); else if (e.isContentEditable) { const s = getSelection(), r = document.createRange(); r.selectNodeContents(e); s.removeAllRanges(); s.addRange(r) } else if (e.type === 'number') e.select?.(); return { plain: /^(date|time|datetime-local|month|week|color|range)$/.test(e.type || ''), had: T(e.value ?? e.innerText) } }
-  const put = (i, v) => { const e = get(i); if (!e) return false; if (e.isContentEditable) { e.textContent = v } else { const d = Object.getOwnPropertyDescriptor(e.localName === 'textarea' ? HTMLTextAreaElement.prototype : e.localName === 'select' ? HTMLSelectElement.prototype : HTMLInputElement.prototype, 'value'); d.set.call(e, v) } e.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, data: v, inputType: 'insertReplacementText' })); e.dispatchEvent(new Event('change', { bubbles: true })); return true }
+  const put = (i, v) => { const e = get(i); if (!e) return false; first(box(e)); if (e.isContentEditable) { e.textContent = v } else { const d = Object.getOwnPropertyDescriptor(e.localName === 'textarea' ? HTMLTextAreaElement.prototype : e.localName === 'select' ? HTMLSelectElement.prototype : HTMLInputElement.prototype, 'value'); d.set.call(e, v) } e.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, data: v, inputType: 'insertReplacementText' })); e.dispatchEvent(new Event('change', { bubbles: true })); return true }
   const read = i => { const e = get(i); return e ? T(e.value ?? e.innerText) : null }
   const choose = (i, t) => { const e = get(i); if (e?.localName !== 'select') return null; let b = null, top = 0; const q = norm(t); for (const o of e.options) { const s = Math.max(score(q, norm(o.text)), o.value === t ? 99 : 0); if (s > top) { top = s; b = o } } if (!b) return { no: [...e.options].slice(0, 30).map(o => T(o.text)) }; put(i, b.value); return { ok: T(b.text) } }
   const busy = () => { const on = (e, w, h) => { const r = e.getBoundingClientRect(); return seen(e) && r.top < innerHeight && r.bottom > 0 && r.width > w && r.height > h }        // a small pulsing dot is an ornament; a big empty one is a place kept for what is still to come
@@ -202,6 +203,46 @@
   const door = () => { const len = T(document.body?.innerText).length; if (len > 9000) return { n: 999, len, at: location.href }
     const on = all(ACT).filter(e => kind(e) && seen(e)); return { n: on.length, len, at: location.href, pw: on.some(e => e.type === 'password'), asks: [...on, ...all('h1,h2,h3,label').filter(seen)].some(e => SIGN.test(norm(e.innerText || e.value || e.placeholder || e.getAttribute('aria-label')))) } }
 
+  // What was typed, chosen or attached here and has not been sent: a page with something in it is never closed by itself.
+  const SAVE = /(^| )(save|submit|send|publish|update|apply|post|reply|create|confirm|שמור|שמירה|שמרו|לשמור|שלח|שליחה|שלחו|פרסם|פרסום|עדכן|עדכון|החל|צור|הוסף|אישור|אשר)( |$)/, LOOK = /search|filter|lookup|חיפוש|חפש|סינון|סנן/i
+  const NOSAVE = /draft|auto-?save|suggest|complete|valid|check|typing|preview|translat|spell|search|track|telemetr|analytic|metric|collect|beacon|heartbeat|presence|\/log|event|טיוט/i, OPEN = /unsaved changes|changes (are |were |have )?not (been )?saved|(שינויים|השינויים) (ש?לא|טרם|שטרם) נשמרו/i
+  const was = new WeakMap(), edits = new Map(), greyed = new WeakSet(); let acted = 0, chose = 0
+  const box = e => { if (e?.nodeType === 3) e = e.parentElement; if (/^(input|textarea|select)$/.test(e?.localName)) return /^(hidden|button|submit|reset|image)$/.test(e.type) ? null : e; if (!e?.isContentEditable) return null; while (e.parentElement?.isContentEditable) e = e.parentElement; return e }
+  const holds = e => e.type === 'checkbox' || e.type === 'radio' ? String(e.checked) : e.type === 'file' ? String(e.files.length || '') : e.isContentEditable ? T(e.innerText) : String(e.value ?? '')
+  const born = e => e.type === 'checkbox' || e.type === 'radio' ? String(e.defaultChecked) : e.localName === 'select' ? ([...e.options].find(o => o.defaultSelected) || e.options[0])?.value ?? '' : e.type === 'file' ? '' : String(e.defaultValue ?? '')
+  const first = e => { if (e && !was.has(e)) was.set(e, holds(e)) }
+  const edit = e => { if (e) { if (!was.has(e)) was.set(e, born(e)); edits.set(e, acted = Date.now()) } }
+  const at = ev => ev.composedPath?.()[0] || ev.target
+  for (const t of ['focusin', 'beforeinput', 'pointerdown', 'mousedown', 'keydown']) addEventListener(t, ev => { const e = at(ev); first(box(e) || box(e?.closest?.('label')?.control)); if (t !== 'focusin') acted = Date.now() }, true)
+  for (const t of ['input', 'change']) addEventListener(t, ev => edit(box(at(ev))), true)
+  addEventListener('click', ev => { if (at(ev)?.closest?.('[role=switch],[role=checkbox],[role=radio],[role=option],[role=menuitemcheckbox],[role=menuitemradio],[aria-pressed]')) chose = Date.now() }, true)
+  const saves = () => all('button,input[type=submit],[role=button]').filter(e => SAVE.test(norm(name(e))))
+  const bare = s => { s = String(s); if (/%[0-9a-f]{2}|\+/i.test(s) && !/^\s*[{[]/.test(s)) { try { s = decodeURIComponent(s.replace(/\+/g, ' ')) } catch {} } return ' ' + s.replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\[nrt]/g, ' ').replace(/<[^<>]{0,300}>|&nbsp;|&#?\w{2,6};/g, ' ').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ' }
+  const nearby = u => { try { const s = h => h.split('.').slice(-2).join('.'); return s(new URL(u, location.href).hostname) === s(location.hostname) } catch { return false } }
+  // `went` = what the page has sent since: [{ at, u, b }], only what was answered well.
+  const unsaved = (raw = []) => {
+    const went = raw.filter(w => { try { return !NOSAVE.test(new URL(w.u, location.href).pathname) && !/"(is_?)?(auto_?save|draft)"\s*:\s*(true|1)/i.test(w.b || '') } catch { return false } }).map(w => ({ at: w.at, b: bare(w.b || ''), kept: nearby(w.u) && !/"query"\s*:\s*"\s*(query\b|\{)/.test(w.b || '') }))
+    const saved = t => went.some(w => w.kept && w.at >= t - 50), text = [], other = []
+    for (const [e, t] of edits) {
+      if (!e.isConnected) { edits.delete(e); continue }; const v = holds(e); if (v === was.get(e)) continue
+      if (e.type === 'file' || /^(checkbox|radio|range|color)$/.test(e.type) || e.localName === 'select' || !T(v)) { other.push({ e, t }); continue }
+      if (e.type === 'search' || LOOK.test([e.getAttribute('role'), e.name, e.id, e.placeholder, e.getAttribute('type'), e.getAttribute('aria-label'), name(e)].join(' ')) || e.name === 'q' || e.closest('[role=search]')) continue
+      text.push({ e, t, v: bare(v) })
+    }
+    const has = (w, x) => w.at >= x.t - 50 && x.v.trim() && w.b.includes(x.v)
+    const left = text.find(x => !went.some(w => has(w, x) && (x.v.trim().length > 2 || text.some(y => y !== x && y.v.trim().length > 2 && has(w, y)))))
+    const label = e => cut(name(e) || T(e.placeholder) || e.name || e.localName, 40)
+    if (left) return { why: 'text typed and not sent', where: label(left.e), text: left.e.type === 'password' ? '' : cut(T(holds(left.e)), 90) }
+    const f = all('input[type=file]').find(e => e.files?.length && !saved(edits.get(e) || 0)); if (f) return { why: 'a file chosen and not sent', where: label(f), text: cut([...f.files].map(x => x.name).join(', '), 90) }
+    const q = all('dialog[open],[aria-modal=true],[role=alertdialog]').find(e => acted && seen(e) && !/cookie|consent|עוגיות/i.test(e.className + ' ' + e.id + ' ' + e.innerText.slice(0, 400))); if (q) return { why: 'a window is open on it', where: cut(T(q.getAttribute('aria-label') || q.querySelector('h1,h2,h3,[role=heading]')?.innerText || q.innerText), 60), text: '' }
+    const last = other.reduce((a, x) => Math.max(a, x.t), chose), on = acted && !saved(acted) || last && !saved(last) ? saves().filter(e => !off(e) && seen(e)) : []
+    if (last && !saved(last) && on.length) return { why: 'something changed and not saved', where: label(other.at(-1)?.e || on[0]), text: '' }
+    const woke = on.find(e => greyed.has(e)); if (acted && !saved(acted) && woke) return { why: 'something changed and not saved', where: label(woke), text: '' }
+    if (acted && OPEN.test(document.body?.innerText || '')) return { why: 'the page says that changes are not saved', where: '', text: '' }
+    for (const i of all('iframe,frame')) { try { const r = i.contentWindow?.C?.unsaved?.(raw); if (r) return r } catch {} }
+    return null
+  }
+
   new MutationObserver(() => { moved = performance.now() }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'open', 'aria-expanded', 'aria-selected', 'aria-checked', 'aria-hidden', 'aria-busy', 'value'] })
-  globalThis.C = { screen, aim, tap, focus, put, read, choose, still, has, back, api, show, table, calls: seenCalls, scroll, door, clicked: () => clicked, disarm: () => { armed = null }, text: q => T((q ? document.querySelector(q) : document.body)?.innerText), $: q => document.querySelector(q), $$: q => all(q), find: (text, d = 'click') => find({ text, do: d }), get, name }
+  globalThis.C = { screen, unsaved, aim, tap, focus, put, read, choose, still, has, back, api, show, table, calls: seenCalls, scroll, door, clicked: () => clicked, disarm: () => { armed = null }, text: q => T((q ? document.querySelector(q) : document.body)?.innerText), $: q => document.querySelector(q), $$: q => all(q), find: (text, d = 'click') => find({ text, do: d }), get, name }
 })()
