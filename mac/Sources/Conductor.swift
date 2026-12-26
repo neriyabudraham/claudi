@@ -618,7 +618,12 @@ final class Conductor: ObservableObject {
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + after) {
       if self.awake || self.busy || self.naps != n { return }
-      if Crew.shared.active || Runs.shared.active { self.settle(60) } else { self.connect() }
+      if Crew.shared.active || Runs.shared.active {
+        self.settle(60)
+      } else {
+        Chrome.shared.forget()
+        self.connect()
+      }
     }  // a quarter hour later: a fresh, warm conversation (lasting facts are in memory)
   }
   private func sleep() {

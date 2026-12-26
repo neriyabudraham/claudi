@@ -44,6 +44,10 @@ if args.contains("--mouse") {
   Task.detached { exit(await Checks.mouse() ? 0 : 1) }
   RunLoop.main.run()
 }  // presses for real: only on a Mac nobody sits at
+if args.contains("--pages") {
+  Task.detached { exit(await Checks.pages() ? 0 : 1) }
+  RunLoop.main.run()
+}  // a Chrome of its own, with a folder of its own: only where no Chrome is open
 if args.contains("--outside") { exit(Checks.outside() ? 0 : 1) }
 if let i = args.firstIndex(of: "--words"), args.count > i + 1 {  // what the ears make of a recording: --words a.wav
   Task {

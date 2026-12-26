@@ -15,6 +15,7 @@ extension Act {
     let p = Paging(lane)
     let now = h.turn
     let skip = before()
+    defer { p.leave() }
     var s = await next(0)
     var done: [String] = []
     var kinds: [String] = []
@@ -85,7 +86,6 @@ extension Act {
     }
     try? await p.settle()
     let r = await p.show(args, failed: failed)
-    p.leave()
     log(
       "page \(tab == "front" ? "front" : "\(lane) own") \(kinds.joined(separator: ",")) \(Int(Date().timeIntervalSince(t0) * 1000)) ms\(early ? ", steps ran while it was written \(Int(ahead * 1000))" : "")\(failed ? ", failed: \(done.last?.prefix(120) ?? "")" : "")"
     )
@@ -96,7 +96,7 @@ extension Act {
 final class Paging {
   let c = Chrome.shared, h = Hands.shared, lane: String
   var tab = Chrome.Tab(id: ""), own = false, front = false, g: Sheet!, began: Date?, raised = false, lent = false, gone = false,
-    known: Set<String> = [], name = ""
+    known: Set<String> = [], name = "", again: Chrome.Past?
   init(_ l: String) { lane = l }
   func check() throws { if Crew.halted(lane) { throw Stopped() } }
   func nap(_ s: Double, said now: Int? = nil) async throws {
@@ -119,6 +119,7 @@ final class Paging {
   // MARK: which page
   func enter(_ name: String, going: Obj?, steps: Bool) async throws {
     self.name = name
+    let now = Date()
     try check()
     try await c.open()
     front = name.lowercased() == "front"
@@ -126,27 +127,55 @@ final class Paging {
     if front {
       if !main { throw Oops("a helper has no page in front: give your tab a name of its own and start with a goto step") }
       tab = try await c.front()
-    } else if let t = c.named(name, lane: lane, own: going != nil) {
-      tab = t.tab
-      own = t.own
-      if !own, !main, steps {
-        throw Oops(
-          "\"\(tab.title.prefix(50))\" is the user's own open page: a helper may only read there. Open the address in a tab of your own (another name, start with goto)"
-        )
-      }
-    } else if let going {
-      tab = try await c.fresh(name, lane: lane, in: try await way(going, near: nil).first)
-      own = true
     } else {
-      throw Oops(
-        "no page like \"\(name)\". Open now: "
-          + c.tabs.filter { !$0.title.isEmpty }.prefix(24).map { "\($0.title.prefix(40))" }.joined(separator: " ; ")
-          + ". A page of your own in the background starts with a goto step")
+      await c.calm(name, lane: lane)
+      if main, going == nil { again = c.was(name, lane: lane) }  // one of its own that was put away: that one is meant, not a tab of the user's with such a name
+      if let t = c.named(name, lane: lane, own: going != nil || again != nil) {
+        tab = t.tab
+        own = t.own
+        if !own, !main, steps {
+          throw Oops(
+            "\"\(tab.title.prefix(50))\" is the user's own open page: a helper may only read there. Open the address in a tab of your own (another name, start with goto)"
+          )
+        }
+      } else if let again {
+        tab = try await c.fresh(name, lane: lane, in: c.profiles.contains { $0.ctx == again.ctx } ? again.ctx : nil)
+        own = true
+        try await attach()
+        try await load(again.url)
+        try await settle()
+        return
+      } else if let going {
+        tab = try await c.fresh(name, lane: lane, in: try await way(going, near: nil).first)
+        own = true
+      } else {
+        throw Oops(
+          "no page like \"\(name)\". Open now: "
+            + c.tabs.filter { !$0.title.isEmpty }.prefix(24).map { "\($0.title.prefix(40))" }.joined(separator: " ; ")
+            + ". A page of your own in the background starts with a goto step")
+      }
     }
     try await attach()
+    if own, g.woke > now {
+      began = g.woke
+      known = c.known
+      try await settle()
+    }  // it slept: what it does on waking comes first
   }
-  func attach() async throws { g = try await c.sheet(tab.id, own: own) }
-  func leave() { if lent { c.focus(g, false) } }
+  func attach() async throws {
+    let n = try await c.sheet(tab.id, own: own, hold: true)
+    leave()
+    g = n
+  }
+  func leave() {
+    guard let old = g else { return }
+    if lent {
+      lent = false
+      c.focus(old, false)
+    }
+    old.free()
+    g = nil
+  }
 
   // MARK: in which of their browser profiles
   private func way(_ s: Obj, near: String?) async throws -> [String] {
@@ -220,6 +249,7 @@ final class Paging {
       return "opened \(to). It asks for a login, in the user's other open browser profiles too"
     }
     c.put([tab.id])
+    leave()
     tab = p.tab
     g = p.g
     c.call(tab.id, name, lane)
@@ -305,6 +335,9 @@ final class Paging {
     var o: Obj = ["do": what]
     for k in ["id", "text", "selector", "in"] { if let v = s[k], (v as? String)?.isEmpty != true { o[k] = v } }
     guard o["id"] != nil || o["text"] != nil || o["selector"] != nil else { throw Oops("say what: text, id or selector") }
+    if again != nil, o["id"] != nil, o["text"] == nil, o["selector"] == nil {
+      throw Oops("this tab had been put away and was opened again: the ids are new. Take them from the page below, or use text")
+    }
     let t0 = Date()
     let said = "\"\(o["text"] ?? o["selector"] ?? "[\(o["id"] ?? "")]")\""
     while true {
@@ -672,6 +705,10 @@ final class Paging {
       let n = Know.arrive(url)
       if !n.isEmpty { o.append(n) }
       if own { o.append("(your own tab, in the background: the user does not see it)") }
+      if again != nil {
+        o.append("(it had been put away after a while without use, and was opened again at its address: check that it is where you left it)")
+      }
+      if lane == "main", let w = c.left(but: tab.id) { o.append(w) }
       o.append(s?["text"] as? String ?? "")
       if a["inside"] as? Bool == true {
         o += ["--- behind the scenes ---", try await js("C.back()", timeout: 12) as? String ?? ""]
