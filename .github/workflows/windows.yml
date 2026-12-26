@@ -24,7 +24,7 @@ jobs:
       - name: Build
         working-directory: windows
         env:
-          PUBLISHED: 1
+          PUBLISHED: 2
         run: |
           dotnet --version
           dotnet build Claudi.csproj -c Release -o ../out/source # what anyone gets from the source: it does not install itself and does not renew
@@ -46,7 +46,7 @@ jobs:
             $n++; dotnet build Claudi.csproj -c Release -o ../out/v$n -p:ClaudiBuild=$n -p:ClaudiTrial=$kind "-p:ClaudiTrialFile=$((Resolve-Path ../out/Trial.cs).Path)" -v quiet
             if ($LASTEXITCODE) { exit 1 }
             Copy-Item ../out/v$n/Claudi.exe ../out/trial/Claudi-$n.exe
-            node dev/news.mjs sign ../out/key.pem ../out/trial/Claudi-$n.exe 1.2 $n "${site}Claudi-$n.exe" ../out/trial/news-$n.json 'זאת גרסת ניסיון.'
+            node dev/news.mjs sign ../out/key.pem ../out/trial/Claudi-$n.exe 1.3 $n "${site}Claudi-$n.exe" ../out/trial/news-$n.json 'זאת גרסת ניסיון.'
             if ($LASTEXITCODE) { exit 1 }
           }
           Remove-Item ../out/key.pem; Copy-Item dev/trial.ps1, dev/serve.mjs ../out/trial
