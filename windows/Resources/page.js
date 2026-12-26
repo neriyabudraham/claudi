@@ -220,8 +220,6 @@
   const bare = s => { s = String(s); if (/%[0-9a-f]{2}|\+/i.test(s) && !/^\s*[{[]/.test(s)) { try { s = decodeURIComponent(s.replace(/\+/g, ' ')) } catch {} } return ' ' + s.replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\[nrt]/g, ' ').replace(/<[^<>]{0,300}>|&nbsp;|&#?\w{2,6};/g, ' ').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ' }
   const nearby = u => { try { const s = h => h.split('.').slice(-2).join('.'); return s(new URL(u, location.href).hostname) === s(location.hostname) } catch { return false } }
   // `went` = what the page has sent since: [{ at, u, b }], only what was answered well.
-  // Would it warn before leaving? Chrome itself passes over that question when it does not count the clicks here as a person's, so the page is asked directly.
-  const warns = () => { try { const e = document.createEvent('BeforeUnloadEvent'); e.initEvent('beforeunload', false, true); dispatchEvent(e); return e.defaultPrevented || !!e.returnValue } catch { return false } }
   const unsaved = (raw = []) => {
     const went = raw.filter(w => { try { return !NOSAVE.test(new URL(w.u, location.href).pathname) && !/"(is_?)?(auto_?save|draft)"\s*:\s*(true|1)/i.test(w.b || '') } catch { return false } }).map(w => ({ at: w.at, b: bare(w.b || ''), kept: nearby(w.u) && !/"query"\s*:\s*"\s*(query\b|\{)/.test(w.b || '') }))
     const saved = t => went.some(w => w.kept && w.at >= t - 50), text = [], other = []
@@ -242,7 +240,7 @@
     const woke = on.find(e => greyed.has(e)); if (acted && !saved(acted) && woke) return { why: 'something changed and not saved', where: label(woke), text: '' }
     if (acted && OPEN.test(document.body?.innerText || '')) return { why: 'the page says that changes are not saved', where: '', text: '' }
     for (const i of all('iframe,frame')) { try { const r = i.contentWindow?.C?.unsaved?.(raw); if (r) return r } catch {} }
-    return acted && warns() ? { why: 'the page says that something in it is not saved', where: '', text: '' } : null
+    return null
   }
 
   new MutationObserver(() => { moved = performance.now() }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'open', 'aria-expanded', 'aria-selected', 'aria-checked', 'aria-hidden', 'aria-busy', 'value'] })
