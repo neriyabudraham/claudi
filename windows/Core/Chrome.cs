@@ -47,6 +47,17 @@ public sealed class Sheet(string id, string tab, bool own) {
   public bool Knows(string origin) { lock (Key) return heads.ContainsKey(origin); }
   public Call[] Seen() { lock (Key) return Calls.ToArray(); }
   public string[] Wrong() { lock (Key) return Errors.ToArray(); }
+  // How it is worked in. Lit: made to behave as if it were in front. Held: somebody works in it right now.
+  public bool Lit; public double Woke = -1; int held; public bool Held { get { lock (Key) return held > 0; } }
+  public void Hold() { lock (Key) held++; }
+  public void Free() { lock (Key) { held = Math.Max(0, held - 1); Used = Chrome.Now; } }
+  public bool Question { get { lock (Key) return Asks != null; } }
+  sealed class Write { public string Id = "", Url = "", Body = ""; public double At; public int Status; }
+  readonly List<Write> writes = [];
+  /// <summary>What the page has sent, and was answered well: page.js compares it with what was typed. It goes nowhere but into the page it came from.</summary>
+  public List<Dictionary<string, object?>> Sent() { lock (Key) return writes.Where(w => w.Status is >= 200 and < 400).Select(w => new Dictionary<string, object?> { ["at"] = w.At, ["u"] = w.Url, ["b"] = w.Body }).ToList(); }
+  /// <summary>Something it is sending has not been answered or has not ended yet: an upload, an answer that is still coming in.</summary>
+  public bool Sending { get { lock (Key) return flying.Values.Any(f => f.Write && Chrome.Now - f.At < 1800); } }
   public (int Reads, int Writes) Busy(double since) { lock (Key) { int r = 0, w = 0; foreach (var f in flying.Values) if (f.At >= since && Chrome.Now - f.At < 6) { if (f.Write) w++; else r++; } return (r, w); } }
   void Wrong(string s) { Errors.Add(s.Length > 260 ? s.Substring(0, 260) : s); if (Errors.Count > 20) Errors.RemoveAt(0); }
 
@@ -61,13 +72,16 @@ public sealed class Sheet(string id, string tab, bool own) {
       case "Page.javascriptDialogClosed": Asks = null; break;
       case "Network.requestWillBeSent": {
         var kind = p["type"].Text; if (kind is not ("XHR" or "Fetch" or "Document")) break; var r = p["request"]; var m = r["method"].Text; var id = p["requestId"].Text;
-        flying[id] = (Chrome.Now, m is not ("GET" or "HEAD")); if (kind == "Document") break;
+        var write = m is not ("GET" or "HEAD"); flying[id] = (Chrome.Now, write);
+        if (!p["redirectResponse"].Empty && writes.FindLast(x => x.Id == id && x.Status == 0) is { } went) went.Status = p["redirectResponse"]["status"].Int;
+        if (write) { writes.Add(new() { Id = id, Url = r["url"].Text, Body = r["postData"].Text, At = p["wallTime"].Try(out var wall) ? wall * 1000 : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }); if (writes.Count > 12) writes.RemoveAt(0); }
+        if (kind == "Document") break;
         Calls.Add(new Call { Id = id, Method = m, Url = r["url"].Text, At = Chrome.Now }); if (Calls.Count > 200) Calls.RemoveAt(0);
         var from = Origin(r["url"].Text); if (from.Length == 0) break; var keep = new Dictionary<string, object?>();
         foreach (var h in r["headers"].Fields) if (h.Value is string s && !plain.Contains(h.Key) && !h.Key.StartsWith("sec-", StringComparison.OrdinalIgnoreCase) && !h.Key.StartsWith(":", StringComparison.Ordinal)) keep[h.Key] = s;
         if (keep.Count > 0 || !heads.ContainsKey(from)) heads[from] = keep; break;
       }
-      case "Network.responseReceived": { var c = Calls.LastOrDefault(x => x.Id == p["requestId"].Text); if (c != null) { c.Status = p["response"]["status"].Int; c.Mime = p["response"]["mimeType"].Text; } break; }
+      case "Network.responseReceived": { if (writes.FindLast(x => x.Id == p["requestId"].Text && x.Status == 0) is { } sent) sent.Status = p["response"]["status"].Int; var c = Calls.LastOrDefault(x => x.Id == p["requestId"].Text); if (c != null) { c.Status = p["response"]["status"].Int; c.Mime = p["response"]["mimeType"].Text; } break; }
       case "Network.loadingFinished": { flying.Remove(p["requestId"].Text); var c = Calls.LastOrDefault(x => x.Id == p["requestId"].Text); if (c != null) c.Size = p["encodedDataLength"].Number; break; }
       case "Network.loadingFailed": { flying.Remove(p["requestId"].Text); var c = Calls.LastOrDefault(x => x.Id == p["requestId"].Text); if (c != null && !p["canceled"].Yes) Wrong(c.Method + " " + (c.Url.Length > 120 ? c.Url.Substring(0, 120) : c.Url) + ": " + p["errorText"].Text); break; }
       case "Log.entryAdded": { var e = p["entry"]; if (e["level"].Text == "error") Wrong((e["text"].Text + " " + e["url"].Text).Trim()); break; }
@@ -75,7 +89,7 @@ public sealed class Sheet(string id, string tab, bool own) {
   }
 }
 
-public sealed class Chrome(IBrowser host) : IDisposable {
+public sealed partial class Chrome(IBrowser host) : IDisposable {
   static readonly Stopwatch clock = Stopwatch.StartNew(); public static double Now => clock.Elapsed.TotalSeconds;
   sealed class Wait { public readonly TaskCompletionSource<J> Done = new(TaskCreationOptions.RunContinuationsAsynchronously); public string Session = ""; }
   readonly object gate = new(); readonly SemaphoreSlim door = new(1, 1); readonly Dictionary<int, Wait> waits = []; readonly Dictionary<string, Tab> list = []; readonly Dictionary<string, Sheet> sheets = []; readonly Dictionary<string, string> mine = [];
@@ -99,7 +113,7 @@ public sealed class Chrome(IBrowser host) : IDisposable {
         if (Refused(e)) { said = "Chrome did not let Claudi in a moment ago"; until = Now + 300; throw new PageError(said); }
         throw new PageError("Chrome is not running, or closed its line: the user has to open it again");
       }
-      lock (gate) { line = w; list.Clear(); sheets.Clear(); mine.Clear(); sending = Task.CompletedTask; } _ = Task.Run(() => Listen(w));
+      lock (gate) { line = w; Clean(); sending = Task.CompletedTask; } _ = Task.Run(() => Listen(w));
       await Send("Target.setDiscoverTargets", new Dictionary<string, object?> { ["discover"] = true }, null, 10, stop);
     } finally { door.Release(); }
   }
@@ -117,7 +131,7 @@ public sealed class Chrome(IBrowser host) : IDisposable {
     Shut(w);
   }
   void Shut(ClientWebSocket w) {
-    List<Wait> left = []; lock (gate) { if (line != w) return; line = null; left.AddRange(waits.Values); waits.Clear(); list.Clear(); sheets.Clear(); mine.Clear(); }
+    List<Wait> left = []; lock (gate) { if (line != w) return; line = null; left.AddRange(waits.Values); waits.Clear(); Clean(); }
     foreach (var x in left) x.Done.TrySetException(new PageError("Chrome closed the line")); w.Dispose();
   }
   public void Dispose() { ClientWebSocket? w; lock (gate) w = line; if (w != null) Shut(w); }
@@ -146,7 +160,7 @@ public sealed class Chrome(IBrowser host) : IDisposable {
     if (session.Length == 0 || method.StartsWith("Target.", StringComparison.Ordinal)) {
       lock (gate) switch (method) {
         case "Target.targetCreated": case "Target.targetInfoChanged": { var t = p["targetInfo"]; var id = t["targetId"].Text; if (id.Length > 0) list[id] = new Tab { Id = id, Url = t["url"].Text, Title = t["title"].Text, Type = t["type"].Text, Opener = t["openerId"].Text }; break; }
-        case "Target.targetDestroyed": { var id = p["targetId"].Text; list.Remove(id); foreach (var s in sheets.Values.Where(x => x.Tab == id).Select(x => x.Id).ToList()) sheets.Remove(s); foreach (var k in mine.Where(x => x.Value == id).Select(x => x.Key).ToList()) mine.Remove(k); break; }
+        case "Target.targetDestroyed": { var id = p["targetId"].Text; list.Remove(id); foreach (var s in sheets.Values.Where(x => x.Tab == id).Select(x => x.Id).ToList()) sheets.Remove(s); Lose(id); break; }
         case "Target.detachedFromTarget": sheets.Remove(p["sessionId"].Text); Fail(p["sessionId"].Text, "the page closed"); break;
       }
       return;
@@ -168,9 +182,9 @@ public sealed class Chrome(IBrowser host) : IDisposable {
   public bool Own(string id, string? lane = null) { lock (gate) return mine.Any(x => x.Value == id && (lane == null || In(x.Key, lane))); }
   public Tab? OpenedBy(string id, HashSet<string> before) { lock (gate) return list.Values.FirstOrDefault(t => t.Type == "page" && t.Opener == id && !before.Contains(t.Id)); }
   /// <summary>A tab that one of ours opened belongs to us as well.</summary>
-  public void Adopt(string id, string lane = "") { lock (gate) { var n = 1; while (mine.ContainsKey(Key("opened-" + n, lane))) n++; mine[Key("opened-" + n, lane)] = id; } }
+  public void Adopt(string id, string lane = "") { lock (gate) { var n = 1; while (mine.ContainsKey(Key("opened-" + n, lane))) n++; mine[Key("opened-" + n, lane)] = id; touched[id] = Now; } Tend(); }
   /// <summary>The user was shown this tab, so it is theirs now and stays open.</summary>
-  public void Give(string id) { lock (gate) foreach (var k in mine.Where(x => x.Value == id).Select(x => x.Key).ToList()) mine.Remove(k); }
+  public void Give(string id) { lock (gate) { Lose(id); if (Seen(id) is { Lit: true } g) Focus(g, false); } }
 
   public static string Flat(string u) {
     string s; try { s = Uri.UnescapeDataString(u); } catch (Exception) { s = u; } s = s.ToLowerInvariant(); var at = s.IndexOf("://", StringComparison.Ordinal); if (at >= 0) s = s.Substring(at + 3);
@@ -217,26 +231,26 @@ public sealed class Chrome(IBrowser host) : IDisposable {
     J r; try { r = await Send("Target.createTarget", new Dictionary<string, object?> { ["url"] = "about:blank", ["hidden"] = true }, null, 10, stop); }
     catch (PageError) { r = await Send("Target.createTarget", new Dictionary<string, object?> { ["url"] = "about:blank", ["background"] = true }, null, 10, stop); }
     var id = r["targetId"].Text; if (id.Length == 0) throw new PageError("Chrome did not open a tab");
-    lock (gate) { mine[Key(name, lane)] = id; return list.TryGetValue(id, out var t) ? t : list[id] = new Tab { Id = id, Type = "page", Url = "about:blank" }; }
+    Tab at; lock (gate) { var k = Key(name, lane); mine[k] = id; made.Add(id); past.Remove(k); touched[id] = Now; at = list.TryGetValue(id, out var t) ? t : list[id] = new Tab { Id = id, Type = "page", Url = "about:blank" }; } Tend(); return at;
   }
   public void Close(string id) => Post("Target.closeTarget", new Dictionary<string, object?> { ["targetId"] = id }, null);
-  /// <summary>The end of a turn: our own tabs close. What one of them opened stays, since it may be what the user waited for.</summary>
-  public void Drop(string lane = "") {
-    if (!On) return; List<string> gone; lock (gate) { var all = mine.Where(x => In(x.Key, lane)).ToList(); gone = all.Where(x => lane.Length > 0 || !x.Key.StartsWith("opened-", StringComparison.Ordinal)).Select(x => x.Value).ToList(); foreach (var x in all) mine.Remove(x.Key); } foreach (var id in gone) Close(id);
-    List<Sheet> old; lock (gate) old = sheets.Values.Where(s => Now - s.Used > 600).ToList(); foreach (var s in old) Post("Target.detachFromTarget", new Dictionary<string, object?> { ["sessionId"] = s.Id }, null);
+  /// <summary>The end of a helper: its own tabs close.</summary>
+  public void Drop(string lane) {
+    if (!On) return; List<string> gone; lock (gate) { gone = mine.Where(x => In(x.Key, lane)).Select(x => x.Value).ToList(); foreach (var id in gone) Lose(id); } foreach (var id in gone) Close(id);
   }
 
   // ---- one page
   static Dictionary<string, object?> P(params (string, object?)[] p) => p.ToDictionary(x => x.Item1, x => x.Item2);
   static readonly Lazy<string> script = new(() => { using var s = typeof(Chrome).Assembly.GetManifestResourceStream("page.js") ?? throw new PageError("page.js is missing"); using var r = new StreamReader(s, Encoding.UTF8); return r.ReadToEnd(); });
-  public async Task<Sheet> Open(Tab t, CancellationToken stop) {
-    lock (gate) { var have = sheets.Values.FirstOrDefault(s => s.Tab == t.Id); if (have != null) { have.Used = Now; return have; } }
+  /// <summary>With work the page is awake from here on; with hold it is held until Free, and nobody puts it to sleep or away in the middle.</summary>
+  public async Task<Sheet> Open(Tab t, CancellationToken stop, bool work = true, bool hold = false) {
+    lock (gate) if (Seen(t.Id) is { } have) { if (work) have.Used = Now; if (hold) have.Hold(); if (work && have.Own && !have.Lit && mine.ContainsValue(t.Id)) { have.Woke = Now; Focus(have, true); } return have; }
     var id = (await Send("Target.attachToTarget", P(("targetId", t.Id), ("flatten", true)), null, 10, stop))["sessionId"].Text; if (id.Length == 0) throw new PageError("Chrome did not open that page");
-    var g = new Sheet(id, t.Id, Own(t.Id)); lock (gate) sheets[id] = g;
-    Post("Page.enable", null, id); Post("Log.enable", null, id); Post("Network.enable", P(("maxTotalBufferSize", 4 << 20), ("maxResourceBufferSize", 1 << 20)), id);
+    var g = new Sheet(id, t.Id, Own(t.Id)); if (!work) g.Used = 0; if (hold) g.Hold(); lock (gate) sheets[id] = g;
+    Post("Page.enable", null, id); Post("Log.enable", null, id); Post("Network.enable", P(("maxTotalBufferSize", 4 << 20), ("maxResourceBufferSize", 1 << 20), ("maxPostDataSize", 100_000)), id);
     if (g.Own) {
       if (t.Type != "page") Post("Emulation.setDeviceMetricsOverride", P(("width", 1440), ("height", 900), ("deviceScaleFactor", 1), ("mobile", false)), id);
-      Post("Emulation.setFocusEmulationEnabled", P(("enabled", true)), id);
+      if (work) Focus(g, true);
       Post("Page.addScriptToEvaluateOnNewDocument", P(("source", "window.open = u => { if (u) location.href = u; return window }")), id);
     }
     Post("Page.addScriptToEvaluateOnNewDocument", P(("source", script.Value), ("worldName", "claudi"), ("runImmediately", true)), id);
@@ -252,8 +266,8 @@ public sealed class Chrome(IBrowser host) : IDisposable {
   }
   static readonly Regex moved = new("context|navigated|frame with the given|No frame", RegexOptions.IgnoreCase);
   /// <summary>Runs code beside the page, in a world of its own. When the page changes under it, it runs again in the new one.</summary>
-  public async Task<J> Js(Sheet g, string code, double limit, bool handle, CancellationToken stop) {
-    var end = Now + limit; g.Used = Now;
+  public async Task<J> Js(Sheet g, string code, double limit, bool handle, CancellationToken stop, bool work = true) {
+    var end = Now + limit; if (work) g.Used = Now;
     while (true) {
       try {
         var left = Math.Max(0.2, end - Now); var w = await World(g, left, stop);
