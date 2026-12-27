@@ -19,16 +19,13 @@ final class Chrome: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     let id: String
     var url = "", title = "", type = "", ctx = "", opener = ""
   }
-  static var folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Google/Chrome")
+  static let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Google/Chrome")
   static let script: String = Bundle.main.url(forResource: "page", withExtension: "js").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
 
-  let l = NSLock()
+  private let l = NSLock()
   private var ws: URLSessionWebSocketTask?, up = false, n = 0, waiting: [Int: (c: CheckedContinuation<Obj, Error>, s: String?)] = [:],
     failed = Date.distantPast, why = ""
-  private var opening: Task<Void, Error>?
-  var list: [String: Tab] = [:], pages: [String: Sheet] = [:], mine: [String: String] = [:]  // pages by session, own tabs by "lane name"
-  var ages = Ages(), tending = false, touched: [String: Date] = [:], refused: [String: Date] = [:], closing: Set<String> = [],
-    past: [String: Past] = [:], stays: [String: Stay] = [:]  // Idle.swift: by tab, only past by "lane name"
+  private var list: [String: Tab] = [:], pages: [String: Sheet] = [:], opening: Task<Void, Error>?, mine: [String: String] = [:]  // pages by session, own tabs by "lane name"
   private var ready: [String: [String]] = [:], names: [String: String] = [:], kept = Date.distantPast  // by browser profile: blank pages kept waiting, and what they call it
   private(set) var home = ""  // the profile they used last
   var on: Bool { l.withLock { up } }
@@ -74,6 +71,7 @@ final class Chrome: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     }
   }
   private func dial() async throws {
+    guard Config.shared.inside else { throw Oops("working inside Chrome is switched off in Claudi's settings") }
     guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").first else {
       throw Oops("Chrome is not running")
     }
@@ -175,10 +173,6 @@ final class Chrome: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
       ready = [:]
       names = [:]
       kept = .distantPast
-      touched = [:]
-      refused = [:]
-      closing = []
-      stays = [:]
       defer { waiting = [:] }
       return waiting.values.map(\.c)
     }
@@ -287,13 +281,7 @@ final class Chrome: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     return t
   }
   func named(_ words: String, lane: String, own: Bool = false) -> (tab: Tab, own: Bool)? {
-    if let id = l.withLock({ () -> String? in
-      let id = mine["\(lane) \(words.lowercased())"]
-      if let id { touched[id] = Date() }
-      return id
-    }), let t = tab(id) {
-      return (t, true)
-    }
+    if let id = l.withLock({ mine["\(lane) \(words.lowercased())"] }), let t = tab(id) { return (t, true) }
     return own ? nil : Self.pick(words, tabs, now: l.withLock { home }).map { ($0, false) }
   }
   /// Which open page is meant: by the words of its title, then of its address (never of the random part behind a "?"), those of the profile in use first.
@@ -336,20 +324,15 @@ final class Chrome: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
   }
   func call(_ id: String, _ name: String, _ lane: String) {
     l.withLock {
-      let k = "\(lane) \(name.lowercased())"
       mine = mine.filter { $0.value != id }
-      mine[k] = id
-      past[k] = nil
-      touched[id] = Date()
+      mine["\(lane) \(name.lowercased())"] = id
     }
-    tend()
   }
   /// Done with pages of their own. A hidden one in a profile the user is not in now is kept: no new one could be opened there.
   func put(_ ids: [String]) {
     for id in ids {
       let s = l.withLock { () -> String? in
         mine = mine.filter { $0.value != id }
-        lose(id)
         guard let t = list[id], t.type != "page", !t.ctx.isEmpty, t.ctx != home, ready[t.ctx, default: []].count < 2,
           let g = pages.values.first(where: { $0.tab == id }), g.dialog == nil
         else { return nil }
@@ -366,18 +349,7 @@ final class Chrome: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     }
   }
   func isMine(_ id: String, _ lane: String) -> Bool { l.withLock { mine.contains { $0.value == id && $0.key.hasPrefix(lane + " ") } } }
-  func adopt(_ id: String, _ lane: String) {
-    l.withLock {
-      mine["\(lane) opened-\(id.prefix(6))"] = id
-      touched[id] = Date()
-    }
-    tend()
-  }
-  private func lose(_ id: String) {
-    touched[id] = nil
-    refused[id] = nil
-    stays[id] = nil
-  }  // under the lock
+  func adopt(_ id: String, _ lane: String) { l.withLock { mine["\(lane) opened-\(id.prefix(6))"] = id } }
   func drop(_ lane: String) {
     let ids = l.withLock { () -> [String] in
       let k = mine.filter { $0.key.hasPrefix(lane + " ") && !$0.key.contains(" opened-") }
@@ -427,7 +399,6 @@ final class Chrome: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
   private func ended(_ id: String) {
     let left = l.withLock { () -> [String] in
       let t = list.removeValue(forKey: id)
-      lose(id)
       pages = pages.filter { $0.value.tab != id }
       mine = mine.filter { $0.value != id }
       ready = ready.mapValues { $0.filter { $0 != id } }
@@ -515,36 +486,22 @@ final class Chrome: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
   }
 
   // MARK: inside a tab
-  /// With work the page is held, awake, until free() of the sheet: nobody puts it to sleep or away in the middle.
-  func sheet(_ tab: String, own: Bool = false, work: Bool = true, hold: Bool = false) async throws -> Sheet {
-    let (old, woke) = l.withLock { () -> (Sheet?, Bool) in
-      guard let g = pages.values.first(where: { $0.tab == tab }) else { return (nil, false) }
-      if work { g.used = Date() }
-      if hold { g.hold() }
-      let w = own && work && !g.lit
-      if w {
-        g.lit = true
-        g.woke = Date()
-      }
-      return (g, w)
-    }
-    if let old {
-      if woke { focus(old, true) }
-      return old
+  func sheet(_ tab: String, own: Bool = false) async throws -> Sheet {
+    if let g = l.withLock({ pages.values.first { $0.tab == tab } }) {
+      g.used = Date()
+      return g
     }
     let s = (try await send("Target.attachToTarget", ["targetId": tab, "flatten": true]))["sessionId"] as? String ?? ""
     let g = Sheet(s, tab)
-    if hold { g.hold() }
-    if !work { g.used = .distantPast }
     l.withLock { pages[s] = g }
     post("Page.enable", in: s)
     post("Log.enable", in: s)
-    post("Network.enable", ["maxTotalBufferSize": 4 << 20, "maxResourceBufferSize": 1 << 20, "maxPostDataSize": 100_000], in: s)
+    post("Network.enable", ["maxTotalBufferSize": 4 << 20, "maxResourceBufferSize": 1 << 20], in: s)
     if own, self.tab(tab)?.type != "page" {
       post("Emulation.setDeviceMetricsOverride", ["width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": false], in: s)
     }  // a page without a window has no size of its own: sites would lay themselves out for nothing, and there would be no picture
     if own {
-      if work { focus(g, true) }
+      focus(g, true)
       post("Page.addScriptToEvaluateOnNewDocument", ["source": "window.open = u => { if (u) location.href = u; return window }"], in: s)
     }  // a page of their own never opens a window on the user's screen
     post("Page.addScriptToEvaluateOnNewDocument", ["source": Self.script, "worldName": "claudi", "runImmediately": true], in: s)
@@ -552,13 +509,10 @@ final class Chrome: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     g.frame = ((f["frameTree"] as? Obj)?["frame"] as? Obj)?["id"] as? String ?? ""
     return g
   }
-  func focus(_ g: Sheet, _ on: Bool) {
-    g.lit = on
-    post("Emulation.setFocusEmulationEnabled", ["enabled": on], in: g.session)
-  }  // a page nobody looks at behaves as if it were in front; never while only reading one of the user's (a chat would count as read)
+  func focus(_ g: Sheet, _ on: Bool) { post("Emulation.setFocusEmulationEnabled", ["enabled": on], in: g.session) }  // a page nobody looks at behaves as if it were in front; never while only reading one of the user's (a chat would count as read)
   func rest(_ after: Double = 600) {
     let old = l.withLock { () -> [String] in
-      let k = pages.filter { p in Date().timeIntervalSince(p.value.used) > after && !p.value.held && !mine.values.contains(p.value.tab) }
+      let k = pages.filter { p in Date().timeIntervalSince(p.value.used) > after && !mine.values.contains(p.value.tab) }
       k.keys.forEach { pages[$0] = nil }
       return Array(k.keys)
     }
@@ -618,7 +572,6 @@ final class Sheet: @unchecked Sendable {
   private var _world: Int?, _frame = "", _dialog: (kind: String, text: String)?, _loading = false, _used = Date(),
     flying: [String: (at: Date, write: Bool)] = [:], calls: [String: Call] = [:], order: [String] = [], heads: [String: [String: String]] = [:],
     bad: [String] = [], _moved = Date.distantPast
-  private var _lit = false, _woke = Date.distantPast, _held = 0, writes: [(id: String, at: Double, url: String, body: String, code: Int)] = []
   init(_ s: String, _ t: String) {
     session = s
     tab = t
@@ -635,26 +588,6 @@ final class Sheet: @unchecked Sendable {
     get { l.withLock { _used } }
     set { l.withLock { _used = newValue } }
   }
-  var lit: Bool {
-    get { l.withLock { _lit } }
-    set { l.withLock { _lit = newValue } }
-  }  // made to behave as if it were in front
-  var woke: Date {
-    get { l.withLock { _woke } }
-    set { l.withLock { _woke = newValue } }
-  }  // when it was last brought back from sleep
-  var held: Bool { l.withLock { _held > 0 } }  // somebody works in it now
-  func hold() { l.withLock { _held += 1 } }
-  func free() {
-    l.withLock {
-      _held = max(0, _held - 1)
-      _used = Date()
-    }
-  }
-  /// What the page has sent, and was answered well: page.js compares it with what was typed. It goes nowhere but into the page it came from.
-  var sent: [Obj] { l.withLock { writes.filter { (200..<400).contains($0.code) }.map { ["at": $0.at, "u": $0.url, "b": $0.body] } } }
-  /// Something it is sending has not been answered or has not ended yet: an upload, an answer that is still coming in.
-  var sending: Bool { l.withLock { flying.values.contains { $0.write && Date().timeIntervalSince($0.at) < 1800 } } }
   var dialog: (kind: String, text: String)? { l.withLock { _dialog } }
   var loading: Bool { l.withLock { _loading } }
   var moved: Date { l.withLock { _moved } }  // when the page was last replaced by another
@@ -692,16 +625,7 @@ final class Sheet: @unchecked Sendable {
         guard let r = p["request"] as? Obj, let u = r["url"] as? String, ["XHR", "Fetch", "Document"].contains(p["type"] as? String ?? "") else {
           return
         }
-        let w = !["GET", "HEAD"].contains(r["method"] as? String ?? "GET")
-        flying[id] = (Date(), w)
-        if let b = p["redirectResponse"] as? Obj, let i = writes.lastIndex(where: { $0.id == id && $0.code == 0 }) {
-          writes[i].code = b["status"] as? Int ?? 0
-        }
-        if w {
-          writes.append(
-            (id, ((p["wallTime"] as? NSNumber)?.doubleValue ?? Date().timeIntervalSince1970) * 1000, u, r["postData"] as? String ?? "", 0))
-          if writes.count > 12 { writes.removeFirst() }
-        }
+        flying[id] = (Date(), !["GET", "HEAD"].contains(r["method"] as? String ?? "GET"))
         if p["type"] as? String == "Document" { return }
         if calls[id] == nil { order.append(id) }
         calls[id] = Call(method: r["method"] as? String ?? "GET", url: u)
@@ -711,9 +635,6 @@ final class Sheet: @unchecked Sendable {
           if !own.isEmpty { heads[o, default: [:]].merge(own) { $1 } }
         }
       case "Network.responseReceived":
-        if let i = writes.lastIndex(where: { $0.id == id && $0.code == 0 }), let b = p["response"] as? Obj {
-          writes[i].code = b["status"] as? Int ?? 0
-        }
         if var c = calls[id], let r = p["response"] as? Obj {
           c.status = r["status"] as? Int ?? 0
           c.type = r["mimeType"] as? String ?? ""

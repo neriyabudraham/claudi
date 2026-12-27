@@ -30,9 +30,9 @@ public sealed class Guest : IDisposable {
 
 /// <summary>The conversation itself is in the Claude app: the user's words are put there, and they press send.</summary>
 public sealed class AppBrain : IBrain {
-  public enum Stand { Missing, Off, Restart, Ready, Spoilt }
+  public enum Stand { Missing, Off, Restart, Ready, Spoilt, Coming }
   public const string Wrote = "כתבתי את זה בקלוד. נשאר ללחוץ שם על שליחה.", Close = "צריך לסגור ולפתוח את Claude פעם אחת. הכפתור בהגדרות.",
-    Get = "צריך להתקין את האפליקציה של Claude. הקישור בהגדרות.", Join = "נשאר לחבר את האפליקציה של Claude, בהגדרות.", Shut = "לא הצלחתי לפתוח את Claude. אפשר לפתוח אותו ולנסות שוב.";
+    Get = "צריך להתקין את האפליקציה של Claude. ההתקנה בהגדרות.", Coming = "האפליקציה של Claude בהתקנה. כשהיא תסתיים אפתח אותה.", Join = "נשאר לחבר את האפליקציה של Claude, בהגדרות.", Shut = "לא הצלחתי לפתוח את Claude. אפשר לפתוח אותו ולנסות שוב.";
   /// <summary>How it stands with the Claude app now, and opening an address of it. The program gives both.</summary>
   public Func<Stand> Look = () => Stand.Missing; public Func<string, bool> Open = _ => false;
 #pragma warning disable CS0067
@@ -41,6 +41,6 @@ public sealed class AppBrain : IBrain {
   public bool Busy => false; public bool Ready => Look() == Stand.Ready; public Reason? Fault => null; public bool Bare => true;
   public void Start() { } public void Stop() { } public void Renew() { } public void Pack(int most) { } public void Dispose() { }
   public void Say(string text) {
-    var at = Look(); Word?.Invoke(at switch { Stand.Missing => Get, Stand.Off or Stand.Spoilt => Join, Stand.Restart => Close, _ => HandsFile.Link(text) is { } u && Open(u) ? Wrote : Shut }); Done?.Invoke();
+    var at = Look(); Word?.Invoke(at switch { Stand.Missing => Get, Stand.Coming => Coming, Stand.Off or Stand.Spoilt => Join, Stand.Restart => Close, _ => HandsFile.Link(text) is { } u && Open(u) ? Wrote : Shut }); Done?.Invoke();
   }
 }

@@ -16,7 +16,10 @@ public sealed partial class Stage {
     static string Gb(double n) => "\u2066" + n.ToString("0.#", CultureInfo.InvariantCulture) + "\u2069 ג״ב";
     static void Seen(UIElement e, bool on) { var v = on ? Visibility.Visible : Visibility.Collapsed; if (e.Visibility != v) e.Visibility = v; }
     static void Said(Button b, string s) { if (b.Content as string != s) b.Content = s; }
-    void Turned(string kind) { if (at.store.Text("brain", "cli") != kind && at.Card.Buttons.Count > 0) { at.Card.Offer(); at.Card.Close(true); } at.store.Set("brain", kind); at.Agent.Redial(); if (kind == "local") _ = at.Agent.House.Look(); }
+    void Turned(string kind) {
+      var was = at.store.Text("brain", "cli"); if (was != kind) { if (kind == "cli") at.tried = false; else at.Leave(); if (kind != "app") at.Quit(); if (at.Card.Buttons.Count > 0) { at.Card.Offer(); at.Card.Close(true); } }
+      at.store.Set("brain", kind); at.Agent.Redial(); if (kind == "local") _ = at.Agent.House.Look(); if (kind == "app") at.Missed(true);
+    }
 
     StackPanel account = null!;
     void Thinks() {
@@ -28,30 +31,38 @@ public sealed partial class Stage {
       app = Application(); home = Homely(); foreach (var p in new[] { app, home }) { p.Margin = new(0, 12, 0, 0); b.Children.Add(p); }
     }
 
+    /// <summary>How far a download got.</summary>
+    static (Border Bar, Border Part) Bar() { var part = new Border { CornerRadius = new(4), Background = Look.Coral, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 }; return (new Border { Height = 8, CornerRadius = new(4), Background = Look.Edge, Margin = new(0, 10, 0, 2), Child = part }, part); }
+
     // ---- the Claude app
     StackPanel Application() {
       var p = new StackPanel(); var text = Words("", 15.5, Look.Ink); p.Children.Add(text); var stand = AppBrain.Stand.Missing; DateTime asked = default; var closing = false;
+      var (bar, part) = Bar(); p.Children.Add(bar);
       Button main = null!; main = Look.Button("", true, async () => {
         switch (stand) {
-          case AppBrain.Stand.Missing: at.Web("https://claude.com/download"); return;
+          case AppBrain.Stand.Missing: at.Bring(); break;
+          case AppBrain.Stand.Coming: at.Quit(); break;
           case AppBrain.Stand.Off: at.Join(true); break;
           case AppBrain.Stand.Restart: closing = true; Put(text, "סוגרים ופותחים את Claude…"); at.Reopen(); await Task.Delay(4000); closing = false; break;
           case AppBrain.Stand.Spoilt: foreach (var f in at.Claude.Files.Where(System.IO.File.Exists)) { try { Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + f + "\"") { UseShellExecute = false })?.Dispose(); } catch (System.ComponentModel.Win32Exception e) { Log.Write("claude app: " + e.Message); } break; } break;
         }
         asked = default; Fresh();
       });
-      var other = Look.Button("", false, () => { if (stand == AppBrain.Stand.Ready || stand == AppBrain.Stand.Restart) at.Join(false); asked = default; Fresh(); }); p.Children.Add(Row(main, other));
+      var other = Look.Button("", false, () => { if (stand == AppBrain.Stand.Missing) { at.Web("https://claude.com/download"); return; } if (stand == AppBrain.Stand.Ready || stand == AppBrain.Stand.Restart) at.Join(false); asked = default; Fresh(); }); p.Children.Add(Row(main, other));
       var how = Words("כותבים שם כרגיל, למשל ״תפתח לי ספוטיפיי״. מה שאומרים לקלודי עובר לשם בשיחה חדשה, ונשאר ללחוץ על שליחה. התשובה מופיעה שם ולא בבועה.", 14, Look.Dim); how.Margin = new(0, 10, 0, 6); p.Children.Add(how);
       var safe = Words("Claude מבקש אישור לכל כלי, ואפשר לבחור שם ״לאשר תמיד״. לפני שליחה, תשלום או מחיקה קלודי שואל בחלון נפרד. בחשבון חינמי יש מגבלת שימוש של Anthropic.", 14, Look.Dim); p.Children.Add(safe);
       fresh.Add(() => {
         if (p.Visibility != Visibility.Visible || closing) return; if ((DateTime.UtcNow - asked).TotalSeconds >= 3) { asked = DateTime.UtcNow; stand = at.Agent.App.Look(); }
+        if (at.bringing != null) stand = AppBrain.Stand.Coming; else if (stand == AppBrain.Stand.Coming) { asked = DateTime.UtcNow; stand = at.Agent.App.Look(); }
+        Seen(bar, stand == AppBrain.Stand.Coming && !at.placing); part.Width = Math.Max(0, Math.Min(1, at.part)) * bar.ActualWidth;
         Put(text, stand switch {
-          AppBrain.Stand.Missing => "קלוד חושב באפליקציה הרשמית של Anthropic, עם החשבון שלך, וקלודי נותן לו ידיים במחשב. קודם מתקינים את האפליקציה.",
+          AppBrain.Stand.Missing => at.sad ?? "קלוד חושב באפליקציה הרשמית של Anthropic, עם החשבון שלך, וקלודי נותן לו ידיים במחשב. היא עוד לא מותקנת כאן.",
+          AppBrain.Stand.Coming => at.placing ? "מתקינים את האפליקציה של Claude…" : "מורידים את האפליקציה של Claude, " + N((int)(at.part * 100) + "%") + ". אפשר להמשיך לעבוד בינתיים.",
           AppBrain.Stand.Off => "קלוד חושב באפליקציה שלו, עם החשבון שלך, וקלודי נותן לו ידיים במחשב. נשאר לחבר ביניהם.",
           AppBrain.Stand.Restart => "קלודי נוסף לאפליקציה. כדי שהיא תראה אותו צריך לסגור ולפתוח אותה פעם אחת.",
           AppBrain.Stand.Ready => "מחובר לאפליקציה של Claude.", _ => "קובץ ההגדרות של Claude לא נקרא, ולכן קלודי לא נגע בו." });
-        Said(main, stand switch { AppBrain.Stand.Missing => "הורדת האפליקציה של Claude", AppBrain.Stand.Off => "חיבור לאפליקציה של Claude", AppBrain.Stand.Restart => "סגירה ופתיחה של Claude", _ => "הצגת הקובץ" }); Seen(main, stand != AppBrain.Stand.Ready);
-        Said(other, stand == AppBrain.Stand.Spoilt ? "בדיקה חוזרת" : "ניתוק"); Seen(other, stand is AppBrain.Stand.Ready or AppBrain.Stand.Restart or AppBrain.Stand.Spoilt); Seen(how, stand == AppBrain.Stand.Ready); Seen(safe, stand == AppBrain.Stand.Ready);
+        Said(main, stand switch { AppBrain.Stand.Missing => at.sad != null ? "ניסיון נוסף" : "התקנת האפליקציה של Claude", AppBrain.Stand.Coming => "ביטול", AppBrain.Stand.Off => "חיבור לאפליקציה של Claude", AppBrain.Stand.Restart => "סגירה ופתיחה של Claude", _ => "הצגת הקובץ" }); Seen(main, stand != AppBrain.Stand.Ready && !(stand == AppBrain.Stand.Coming && at.placing));
+        Said(other, stand == AppBrain.Stand.Missing ? "הורדה מהאתר" : stand == AppBrain.Stand.Spoilt ? "בדיקה חוזרת" : "ניתוק"); Seen(other, stand is AppBrain.Stand.Missing or AppBrain.Stand.Ready or AppBrain.Stand.Restart or AppBrain.Stand.Spoilt); Seen(how, stand == AppBrain.Stand.Ready); Seen(safe, stand == AppBrain.Stand.Ready);
       });
       return p;
     }
@@ -60,7 +71,7 @@ public sealed partial class Stage {
     StackPanel Homely() {
       var h = at.Agent.House; var p = new StackPanel(); var text = Words("", 15.5, Look.Ink); p.Children.Add(text); var opening = DateTime.MinValue; DateTime asked = default; var memory = LocalHouse.Memory();
       var list = new StackPanel { Margin = new(0, 6, 0, 0) }; p.Children.Add(list); var shown = "\0"; var inside = new List<Action>();
-      var bar = new Border { Height = 8, CornerRadius = new(4), Background = Look.Edge, Margin = new(0, 10, 0, 2) }; var part = new Border { CornerRadius = new(4), Background = Look.Coral, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 }; bar.Child = part; p.Children.Add(bar);
+      var (bar, part) = Bar(); p.Children.Add(bar);
       Button main = null!; main = Look.Button("", true, () => {
         if (h.Fetching) h.Quit(); else if (h.Now == LocalHouse.Stand.None) { if (LocalHouse.Installed) { opening = DateTime.UtcNow; _ = Task.Run(async () => { h.Open(); await Task.Delay(3000); await h.Look(); at.On(() => { opening = default; at.Agent.Redial(); Fresh(); }); }); } else at.Web("https://ollama.com/download"); }
         else _ = h.Fetch(LocalAdvice.Name, LocalAdvice.Gb); Fresh();

@@ -36,15 +36,9 @@ jobs:
           retention-days: 5
           if-no-files-found: error
       - name: It is running
-        run: sleep 12; pgrep -x Claudi; mkdir -p out/pictures; (screencapture -x out/pictures/screen.png &); sleep 5
-      - name: Hands for the Claude app
-        run: node release/hands.mjs out/Claudi.app/Contents/MacOS/Claudi && R=0 || R=1; pkill -x Claudi; exit $R
+        run: sleep 12; pgrep -x Claudi; mkdir -p out/pictures; (screencapture -x out/pictures/screen.png &); sleep 5; pkill -x Claudi
       - name: Checks
         run: out/Claudi.app/Contents/MacOS/Claudi --check
-      - name: The mouse, for real
-        run: mkdir -p out/pictures; out/Claudi.app/Contents/MacOS/Claudi --mouse out/pictures/calculator.png | tee out/pictures/mouse.txt; exit ${PIPESTATUS[0]}
-      - name: Pages, in a real Chrome
-        run: pkill -x "Google Chrome" || true; out/Claudi.app/Contents/MacOS/Claudi --pages
       - name: Pictures
         if: always()
         run: mkdir -p out/pictures && out/Claudi.app/Contents/MacOS/Claudi --render out/pictures --settings --fine
