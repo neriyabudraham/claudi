@@ -173,7 +173,7 @@ public sealed class Hands : IHands {
   static void Write(string t, CancellationToken stop) {
     if (t.Length == 0) return; t = t.Replace("\r\n", "\n");
     // The text control of the new Notepad reads letters late, and then every one of them is the last one that was sent.
-    var late = Win.Focused().StartsWith("RichEditD2D", StringComparison.Ordinal);
+    var late = Win.Slow();
     if (t.Length > 280 || t.Contains("\n") || late) {
       if (Clip.Lend(t, out var back)) { Win.Chord([0x11, 0x56]); Thread.Sleep(260); Clip.Return(back); return; }
     }

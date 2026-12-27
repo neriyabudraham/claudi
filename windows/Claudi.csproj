@@ -17,9 +17,9 @@
     <ApplicationIcon>Resources/claudi.ico</ApplicationIcon>
     <!-- 0 = built from the source. A published version is built with -p:ClaudiBuild=N, one more each time. -->
     <ClaudiBuild Condition="'$(ClaudiBuild)' == ''">0</ClaudiBuild>
-    <Version>1.4.0</Version>
-    <AssemblyVersion>1.4.0.$(ClaudiBuild)</AssemblyVersion>
-    <FileVersion>1.4.0.$(ClaudiBuild)</FileVersion>
+    <Version>1.5.0</Version>
+    <AssemblyVersion>1.5.0.$(ClaudiBuild)</AssemblyVersion>
+    <FileVersion>1.5.0.$(ClaudiBuild)</FileVersion>
     <DefineConstants Condition="'$(ClaudiTrial)' != ''">$(DefineConstants);TRIAL;$(ClaudiTrial)</DefineConstants>
     <Product>Claudi</Product>
     <AssemblyTitle>Claudi</AssemblyTitle>

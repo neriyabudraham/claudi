@@ -29,7 +29,7 @@ You choose at the first start, and can change it at any time in the settings.
 
 | Connection | What you need | What it costs | How it works |
 | --- | --- | --- | --- |
-| Claude Code | A Claude account with a subscription | The subscription | The full connection, and the fastest. If Claude Code is not installed, Claudi offers to install it from Anthropic's site |
+| Claude Code | A Claude account with a subscription | The subscription | The full connection, and the fastest. If Claude Code is not installed, Claudi installs it by itself from Anthropic's site |
 | API key | An Anthropic key | By use, paid to Anthropic | The same abilities, without a subscription |
 | The Claude app | Anthropic's own desktop app and an account, also a free one | Nothing with a free account, within its usage limits | Claude thinks and answers in its own app, and Claudi gives it hands on the computer (a local MCP server). Tell Claudi what you want, the request opens in the app, and you press send there. The app asks you to approve tools |
 | A local model | [Ollama](https://ollama.com/download) or [LM Studio](https://lmstudio.ai/download), 16 GB of memory recommended | Nothing | Everything stays on the computer and works offline. Slower, and best for simple tasks |

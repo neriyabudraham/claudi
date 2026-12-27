@@ -59,20 +59,22 @@ sealed class Parts {
     catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException or TimeoutException) { Log.Write("hear: " + (e.InnerException ?? e).Message); return "ההורדה נעצרה באמצע. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב, היא תמשיך מאותה נקודה."; }
   }
 
-  /// A line that breaks is picked up where it stopped, up to five times with nothing new in between.
   internal static async Task Fetch(HttpClient http, Piece p, string to, Action<long> far, CancellationToken stop) {
-    var part = to + ".part"; var from = p.From.EndsWith("/", StringComparison.Ordinal) ? p.From + p.Name : p.From;
+    var part = to + ".part"; await Whole(http, p.From.EndsWith("/", StringComparison.Ordinal) ? p.From + p.Name : p.From, part, p.Size, far, stop).ConfigureAwait(false);
+    string hash; using (var s = File.OpenRead(part)) using (var h = SHA256.Create()) hash = string.Concat(h.ComputeHash(s).Select(b => b.ToString("x2")));
+    if (hash != p.Hash) { File.Delete(part); throw new InvalidDataException(p.Name + " is not the file that was expected"); }
+    if (File.Exists(to)) File.Delete(to); File.Move(part, to);
+  }
+  /// A line that breaks is picked up where it stopped, up to five times with nothing new in between.
+  internal static async Task Whole(HttpClient http, string from, string part, long size, Action<long> far, CancellationToken stop) {
     for (var tries = 0; ;) {
-      var had = new FileInfo(part) is { Exists: true } f ? f.Length : 0; if (had > p.Size) { File.Delete(part); had = 0; }
-      if (had == p.Size) break;
-      try { await Read(http, from, part, had, p.Size, far, stop).ConfigureAwait(false); }
+      var had = new FileInfo(part) is { Exists: true } f ? f.Length : 0; if (had > size) { File.Delete(part); had = 0; }
+      if (had == size) return;
+      try { await Read(http, from, part, had, size, far, stop).ConfigureAwait(false); }
       catch (Exception e) when (!stop.IsCancellationRequested && e is HttpRequestException or IOException or TaskCanceledException or TimeoutException) {
         var now = new FileInfo(part) is { Exists: true } g ? g.Length : 0; tries = now > had ? 1 : tries + 1; if (tries >= 5) throw; await Task.Delay(700 * tries, stop).ConfigureAwait(false);
       }
     }
-    string hash; using (var s = File.OpenRead(part)) using (var h = SHA256.Create()) hash = string.Concat(h.ComputeHash(s).Select(b => b.ToString("x2")));
-    if (hash != p.Hash) { File.Delete(part); throw new InvalidDataException(p.Name + " is not the file that was expected"); }
-    if (File.Exists(to)) File.Delete(to); File.Move(part, to);
   }
   static async Task Read(HttpClient http, string from, string part, long had, long size, Action<long> far, CancellationToken stop) {
     using var ask = new HttpRequestMessage(HttpMethod.Get, from); if (had > 0) ask.Headers.Range = new RangeHeaderValue(had, null);
@@ -85,7 +87,7 @@ sealed class Parts {
     }
     if (n < size) throw new IOException("the line ended early");
   }
-  static async Task<T> Within<T>(Task<T> t, int seconds) { if (await Task.WhenAny(t, Task.Delay(seconds * 1000)).ConfigureAwait(false) != t) { _ = t.ContinueWith(x => x.Exception, TaskScheduler.Default); throw new TimeoutException("no answer"); } return await t.ConfigureAwait(false); }
+  internal static async Task<T> Within<T>(Task<T> t, int seconds) { if (await Task.WhenAny(t, Task.Delay(seconds * 1000)).ConfigureAwait(false) != t) { _ = t.ContinueWith(x => x.Exception, TaskScheduler.Default); throw new TimeoutException("no answer"); } return await t.ConfigureAwait(false); }
 
   /// Only the two libraries leave the package, by their known names.
   void Open(string zip) {

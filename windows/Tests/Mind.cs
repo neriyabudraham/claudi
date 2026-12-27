@@ -78,7 +78,7 @@ static partial class Tests {
 
   static async Task Apped(string home) {
     using var o = new One(home, "app"); var to = ""; var at = AppBrain.Stand.Missing; o.A.App.Look = () => at; o.A.App.Open = u => { to = u; return true; }; o.A.Store.Set("brain", "app"); o.A.Redial(); await Till(() => o.A.Mind == o.A.App, 5); await Task.Delay(300);
-    Is(await o.Ask("תפתח את היומן") == AppBrain.Get, "no Claude app"); at = AppBrain.Stand.Off; Is(await o.Ask("תפתח את היומן") == AppBrain.Join && to == "", "not connected"); at = AppBrain.Stand.Restart; Is(await o.Ask("תפתח את היומן") == AppBrain.Close, "not open again yet");
+    Is(await o.Ask("תפתח את היומן") == AppBrain.Get, "no Claude app"); at = AppBrain.Stand.Coming; Is(await o.Ask("תפתח את היומן") == AppBrain.Coming && to == "", "the Claude app is on its way"); at = AppBrain.Stand.Off; Is(await o.Ask("תפתח את היומן") == AppBrain.Join && to == "", "not connected"); at = AppBrain.Stand.Restart; Is(await o.Ask("תפתח את היומן") == AppBrain.Close, "not open again yet");
     at = AppBrain.Stand.Ready; Is(await o.Ask("תפתח את היומן") == AppBrain.Wrote && to.StartsWith("claude://claude.ai/new?q=" + Uri.EscapeDataString("תפתח את היומן")), "the words are put in Claude as they are: " + to); Is(!o.Busy, "and Claudi is free");
     // the hands, as the Claude app has them
     var yes = false; var asked = new List<string>(); var folder = Path.Combine(home, "app"); using var hold = new ManualResetEventSlim(true);
