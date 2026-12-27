@@ -2,6 +2,7 @@
 // this file holds the public half. Nothing is taken without the signature, from another address, or when a single byte of the program is different.
 using System;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -82,12 +83,15 @@ public static class Swap {
   public static string New(string exe) => Beside(exe, "new"); public static string Old(string exe) => Beside(exe, "old"); public static string Bad(string exe) => Beside(exe, "bad");
   static string Beside(string exe, string what) => Path.Combine(Path.GetDirectoryName(exe)!, Path.GetFileNameWithoutExtension(exe) + "." + what + Path.GetExtension(exe));
   /// An antivirus holds a file that just arrived for a moment.
-  static void Move(string from, string to) { for (var i = 0; ; i++) try { File.Delete(to); File.Move(from, to); return; } catch (Exception e) when (i < 12 && e is IOException or UnauthorizedAccessException && File.Exists(from)) { Thread.Sleep(250); } }
+  static void Move(string from, string to) { for (var i = 0; ; i++) try { Clear(to, i > 3); File.Move(from, to); return; } catch (Exception e) when (i < 12 && e is IOException or UnauthorizedAccessException && File.Exists(from)) { Thread.Sleep(250); } }
+  /// <summary>One that still runs, for the Claude app, cannot be deleted but can be renamed. It is deleted another time.</summary>
+  static void Clear(string f, bool aside) { try { File.Delete(f); } catch (Exception e) when (aside && e is IOException or UnauthorizedAccessException) { File.Move(f, Path.Combine(Path.GetDirectoryName(f)!, "left-" + Guid.NewGuid().ToString("n") + ".exe")); } }
+  static string[] Left(string exe) { try { return Directory.GetFiles(Path.GetDirectoryName(exe)!, "left-*.exe"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; } }
   public static void In(string exe) {
     var had = File.Exists(exe); if (had) Move(exe, Old(exe));
     try { Move(New(exe), exe); } catch { if (had) Move(Old(exe), exe); throw; }
   }
   public static void Back(string exe) { if (!File.Exists(Old(exe))) throw new FileNotFoundException("the old one is gone"); if (File.Exists(exe)) Move(exe, Bad(exe)); Move(Old(exe), exe); }
   /// <summary>false while something is still held, as the one before is for a moment after the new one came up.</summary>
-  public static bool Tidy(string exe) { var all = true; foreach (var f in new[] { New(exe), New(exe) + ".part", Old(exe), Bad(exe) }) try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { all = false; } return all; }
+  public static bool Tidy(string exe) { var all = true; foreach (var f in new[] { New(exe), New(exe) + ".part", Old(exe), Bad(exe) }.Concat(Left(exe))) try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { all = false; } return all; }
 }

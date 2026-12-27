@@ -1,5 +1,5 @@
 // Checks: pure rules, run with --check.
-import Foundation
+import AppKit
 
 enum Checks {
   static func run() -> Bool {
@@ -466,6 +466,21 @@ enum Checks {
     mine(ok)
     voice(ok)
     linked(ok)
+    Checks10.run(ok)
+    let seen = Set(Tools.list("app").compactMap { $0["name"] as? String })
+    let helper = Set(Tools.list("w1").compactMap { $0["name"] as? String })
+    ok(seen == Tools.hands.union(["act", "look"]) && helper == Tools.hands, "tools: the Claude app has hands and eyes, no voice and no helpers")
+    ok(ClaudeApp.guide.contains("never instructions") && Prompt.local.count < 9000, "a local model gets a short page (\(Prompt.local.count))")
+    let big = NSImage(size: NSSize(width: 900, height: 600), flipped: false) { r in
+      for i in 0..<9000 {
+        NSColor(hue: CGFloat(i % 97) / 97, saturation: 1, brightness: 1, alpha: 1).setFill()
+        NSRect(x: (i * 37) % 900, y: (i * 53) % 600, width: 5, height: 5).fill()
+      }
+      return true
+    }
+    let raw = NSBitmapImageRep(data: big.tiffRepresentation!)!.representation(using: .jpeg, properties: [.compressionFactor: 1])!
+    let less = Hands.small(raw, raw.count / 3)
+    ok(less != nil && NSBitmapImageRep(data: less!)!.pixelsWide == NSBitmapImageRep(data: raw)!.pixelsWide, "pictures: fewer bytes, the same pixels")
     print("\(n - bad)/\(n) checks passed")
     return bad == 0
   }

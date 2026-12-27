@@ -32,6 +32,8 @@ public sealed class LinkKeys(string file, Func<byte[], byte[]> close, Func<byte[
 }
 
 public sealed partial class Links(string folder, LinkKeys keys) : IDisposable {
+  /// <summary>Where secrets are kept.</summary>
+  public LinkKeys Keys => keys;
   readonly object l = new(); List<Link> links = []; Dictionary<string, LinkKnown> known = []; readonly Dictionary<string, LinkState> states = []; readonly Dictionary<string, ILinkWire> wires = [];
   readonly Dictionary<string, DateTime> used = []; readonly List<(string Key, string Text, DateTime At)> last = []; bool posing;
   static readonly LinkState idle = new(LinkStep.Idle), checking = new(LinkStep.Checking), ready = new(LinkStep.Ready);

@@ -171,6 +171,38 @@ extension Checks {
     cli.page = nil
     cli.stand = .out
     shot("step1-out", SettingsView(step: 1), dark: true)
+    let lo = Local.shared
+    let ca = ClaudeApp.shared
+    let cf = Config.shared
+    let mind = cf.brain
+    lo.still = true
+    ca.still = true
+    let os = LocalServer(kind: .ollama, base: LocalServer.ports[0])
+    let q = LocalModel(
+      name: "gemma4:e4b", title: "gemma4:e4b", size: 6_600_000_000, room: 262144, tools: true, sees: true, thinks: true, away: false, loaded: 0)
+    cf.brain = .local
+    for (n, x, y) in [
+      ("looking", Local.Stand.looking, nil), ("none", .none, nil), ("empty", .empty, nil),
+      ("pull", .empty, Local.Pull(name: "gemma4:e4b", part: 0.42)),
+      ("failed", .empty, Local.Pull(name: "gemma4:e4b", word: "ההורדה נעצרה באמצע. ניסיון נוסף ממשיך מאותו מקום.")), ("ready", .ready, nil),
+    ] as [(String, Local.Stand, Local.Pull?)] {
+      lo.stand = x
+      lo.pull = y
+      lo.servers = x == .none ? [] : [os]
+      lo.picks = x == .ready ? [LocalPick(server: os, model: q)] : []
+      shot("local-\(n)", SettingsView(step: 1), dark: n == "pull")
+    }
+    var q2 = q
+    q2.name = "qwen3.5:9b"
+    q2.title = "qwen3.5:9b"
+    lo.picks.append(LocalPick(server: os, model: q2))
+    shot("local-two", SettingsView(step: 1))
+    cf.brain = .app
+    for (n, x) in [("missing", ClaudeApp.Stand.missing), ("off", .off), ("restart", .restart), ("ready", .ready), ("spoilt", .spoilt)] {
+      ca.stand = x
+      shot("app-\(n)", SettingsView(step: 1), dark: n == "ready")
+    }
+    cf.brain = mind
     cli.stand = .ready
     shot("step1-ready", SettingsView(step: 1), dark: true)
     shot("step2", SettingsView(step: 2))

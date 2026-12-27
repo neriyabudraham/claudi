@@ -5,15 +5,20 @@ import Network
 enum Tools {
   // Which tools a conversation sees. The hint lets Claude Code run the calls of one answer at the same time; what must not overlap waits its turn in Act.floor.
   static let hands: Set<String> = ["page", "shell", "find_page", "remember", "use", "tools"]  // a helper's: nothing that needs the mouse or the voice
+  /// The conversations that sit at the screen: his own, and the one in the Claude app.
+  static func front(_ lane: String) -> Bool { lane == "main" || lane == "app" }
+  static func may(_ lane: String, _ name: String) -> Bool {
+    lane == "main" || hands.contains(name) || lane == "app" && ["act", "look"].contains(name)
+  }
   static func list(_ lane: String = "main") -> [[String: Any]] {
     all.filter {
       let n = $0["name"] as? String ?? ""
-      return (lane == "main" || hands.contains(n))
+      return may(lane, n)
     }.map {
       var t = $0
-      t["annotations"] = ["readOnlyHint": true]
+      t["annotations"] = ["readOnlyHint": lane != "app" || ["look", "find_page", "tools"].contains($0["name"] as? String ?? "")]
       return t
-    }
+    }  // the Claude app is told the truth: it asks the person by it
   }
   static let askedFor =
     "only for a step that sends, publishes, pays, deletes for good or changes a live system, when the user asked for it in an earlier sentence: that sentence, copied exactly"
@@ -165,6 +170,20 @@ enum Tools {
     l.withLock { n[lane, default: 0] += d }
     if lane == "main" { DispatchQueue.main.async { if Conductor.live { Conductor.shared.alive() } } }
   }
+  /// Before a tool of the Claude app: nothing while a window waits for their yes, nothing right after they stopped it, and the whole list of the screen every time.
+  private static func guest(_ name: String) async -> ToolOut? {
+    let h = Hands.shared
+    if Consent.open {
+      return ToolOut(
+        text: "NOT DONE: a window on this Mac is waiting for the user's answer about another step. Wait for that one first", isError: true)
+    }
+    if h.stopped {
+      if h.sinceStop < 15 { return ToolOut(text: "The user stopped you. Do nothing more until told.", isError: true) }
+      await MainActor.run { if !Conductor.shared.busy { h.arm() } }
+    }
+    h.screen.forget()
+    return nil
+  }
   static func call(_ name: String, _ a: [String: Any], id: String? = nil, lane: String = "main") async -> ToolOut {
     let t0 = Date()
     let kinds =
@@ -177,9 +196,9 @@ enum Tools {
       mark(-1, lane)
       log("tool \(who) \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
     }
-    if lane != "main", !hands.contains(name) {
-      return ToolOut(text: "not a helper's tool. Yours: \(hands.sorted().joined(separator: ", "))", isError: true)
-    }
+    if lane == "app", let no = await guest(name) { return no }
+    defer { if lane == "app" { Hands.shared.screen.forget() } }
+    if !may(lane, name) { return ToolOut(text: "not a helper's tool. Yours: \(hands.sorted().joined(separator: ", "))", isError: true) }
     let h = Hands.shared
     let yes = (a["confirmed"] as? Bool) == true
     switch name {
@@ -188,7 +207,7 @@ enum Tools {
       await Act.floor.wait(t)
       defer { Act.floor.give() }
       return await h.look(image: (a["image"] as? Bool) == true)
-    case "act": return await Act.call(id, a)
+    case "act": return await Act.call(id, a, lane: lane)
     case "page": return await Act.call(id, a, "page", lane: lane)
     case "delegate": return await MainActor.run { Crew.shared.asked(a, said: Conductor.shared.consent) }
     case "shell":
@@ -202,11 +221,10 @@ enum Tools {
       }
       if c.isEmpty { return ToolOut(text: "nothing to run: `command` is empty", isError: true) }
       if let k = Gate.risk(shell: c),
-        !(await Gate.allowed(k, c.split(whereSeparator: \.isWhitespace).joined(separator: " "), confirmed: yes, asked: asked, lane: lane))
+        !(await Gate.permitted(k, c.split(whereSeparator: \.isWhitespace).joined(separator: " "), confirmed: yes, asked: asked, lane: lane))
       {
         return ToolOut(
-          text: (lane == "main" ? await Gate.ask(k.word, "") : Gate.helper(k.word))
-            + (k == .delete ? ". Moving to the Trash (`trash <path>`) needs no yes" : ""), isError: true)
+          text: (await Gate.no(k.word, "", lane)) + (k == .delete ? ". Moving to the Trash (`trash <path>`) needs no yes" : ""), isError: true)
       }
       if !yes || lane != "main", let app = h.unapproved(c) {
         return ToolOut(
@@ -215,7 +233,8 @@ enum Tools {
           isError: true)
       }
       let r = await h.shell(
-        c, limit: (a["background"] as? Bool) == true ? 1.5 : lane == "main" ? 45 : 170, title: (a["title"] as? String) ?? "", lane: lane)
+        c, limit: (a["background"] as? Bool) == true ? 1.5 : lane == "main" ? 45 : lane == "app" ? 60 : 170, title: (a["title"] as? String) ?? "",
+        lane: lane)
       if !r.isError { h.worked(c) }
       return r
     case "remember":
@@ -423,13 +442,19 @@ final class Server {
             "protocolVersion": pr["protocolVersion"] ?? "2025-06-18", "capabilities": ["tools": [String: Any]()],
             "serverInfo": ["name": "claudi-mac", "version": "1.0"],
           ]
+          if lane == "app" {
+            res["instructions"] = ClaudeApp.guide
+            await MainActor.run { ClaudeApp.shared.came() }
+          }
         case "tools/list": res = ["tools": Tools.list(lane)]
         case "tools/call":
           let t = await Tools.call(
             pr["name"] as? String ?? "", pr["arguments"] as? [String: Any] ?? [:],
             id: (pr["_meta"] as? [String: Any])?["claudecode/toolUseId"] as? String, lane: lane)
           var k: [[String: Any]] = [["type": "text", "text": t.text]]
-          if let i = t.jpeg { k.append(["type": "image", "data": i.base64EncodedString(), "mimeType": "image/jpeg"]) }
+          if let i = lane == "app" ? t.jpeg.flatMap({ Hands.small($0, 650_000) }) : t.jpeg {
+            k.append(["type": "image", "data": i.base64EncodedString(), "mimeType": "image/jpeg"])
+          }
           res = ["content": k, "isError": t.isError]
         case "ping": break
         default:

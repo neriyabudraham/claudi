@@ -50,7 +50,18 @@ try {
   Is (Until 25 { -not (Get-Process Claudi -ErrorAction SilentlyContinue) -and -not (Test-Path (Split-Path $exe)) -and -not (Test-Path $link) -and -not (Test-Path $listed) }) 'removed'
   Is (Test-Path "$data\settings.json") 'what it remembers stays, as nobody asked to delete it'; Is (Until 12 { -not (Get-ChildItem "$env:TEMP\claudi-gone-*" -ErrorAction SilentlyContinue) }) 'and no file is left behind'
 
-  News 0; Start-Process $down; Is (Until 20 { (Up) -and (Build) -eq 1 }) 'installed again'; Start-Sleep 2; $p = Start-Process $exe '--uninstall --quiet' -PassThru
+  News 0; Start-Process $down; Is (Until 20 { (Up) -and (Build) -eq 1 }) 'installed again'; Start-Sleep 2
+
+  # Hands for the Claude app: written in its settings beside another tool, spoken to the way Claude does, with Claudi open and with Claudi closed, and through an update
+  $theirs = "$env:APPDATA\Claude\claude_desktop_config.json"; New-Item -ItemType Directory -Force (Split-Path $theirs) | Out-Null; Is (Quit) 'closed before joining'
+  [IO.File]::WriteAllText($theirs, (@{ theme = 'dark'; mcpServers = @{ files = @{ command = 'npx' }; claudi = @{ command = $exe; args = @('--hands') } } } | ConvertTo-Json -Depth 5)); Start-Process $exe '--quiet'
+  Is (Until 20 { Test-Path "$data\claude-app.json" }) 'a door for the Claude app' ((Get-ChildItem $data).Name -join ' '); $said = & node "$here\hands.mjs" $exe; $said; Is ($LASTEXITCODE -eq 0) 'it works as hands' ($said -join ' / ')
+  Is (Quit) 'closed again'; $said = & node "$here\hands.mjs" $exe; Is ($LASTEXITCODE -eq 0 -and @(Up).Count -eq 1) 'a call from Claude opens a closed Claudi' ($said -join ' / '); Start-Sleep 1; Shot 'woken'; Is ($null -eq (Find $Kind::Edit)) 'and quietly'
+  Is (Quit) 'closed for the update'; $info = [Diagnostics.ProcessStartInfo]::new($exe, '--hands'); $info.UseShellExecute = $false; $info.RedirectStandardInput = $true; $info.RedirectStandardOutput = $true; $held = [Diagnostics.Process]::Start($info); Start-Sleep 1
+  News 2; Start-Process $exe '--quiet'; Is (Until 45 { (Build) -eq 2 -and @(Up | Where-Object Id -ne $held.Id).Count -eq 1 }) 'an update while Claude holds the old one' (Build); Is (-not $held.HasExited) 'and Claude keeps its line'; Start-Sleep 2
+
+  $p = Start-Process $exe '--uninstall --quiet' -PassThru
   Is ($p.WaitForExit(20000) -and (Until 10 { -not (Get-Process Claudi -ErrorAction SilentlyContinue) -and -not (Test-Path (Split-Path $exe)) })) 'removed without a question'
+  $left = [IO.File]::ReadAllText($theirs) | ConvertFrom-Json; Is ($null -eq $left.mcpServers.claudi -and $left.mcpServers.files.command -eq 'npx' -and $left.theme -eq 'dark') 'and out of the settings of Claude, with the rest as it was'
 } finally { Get-Process Claudi -ErrorAction SilentlyContinue | Stop-Process -Force; Stop-Process $serve -ErrorAction SilentlyContinue; Log | Set-Content shots/renew.log -Encoding UTF8 }
 "RENEW bad $bad"; if ($bad) { Log; exit 1 }

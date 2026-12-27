@@ -15,7 +15,7 @@ public sealed class Turns {
   void Go() { while (true) { Action a; lock (q) { if (q.Count == 0) { on = false; return; } a = q.Dequeue(); } try { a(); } catch (Exception e) { Log.Write("turn: " + e); } } }
 }
 
-public sealed class Brain(Turns q, string folder) : IDisposable {
+public sealed class Brain(Turns q, string folder) : IBrain {
   /// <summary>How Claude Code is started here. null: it is not installed.</summary>
   public Func<(string File, string[] Before)?> Find = Installed;
   public Func<string> System = () => ""; public Func<string> Model = () => "claude-opus-5-6"; public Func<bool> Working = () => false;
@@ -24,7 +24,7 @@ public sealed class Brain(Turns q, string folder) : IDisposable {
 
   Child? child; string? config, prompt; int life, tries; bool warming, broken, busy, fresh, stopped, mended, quiet, tidy; long load; readonly List<string> waiting = [];
   string kind = "", said = "", errors = ""; DateTime? until; DateTime last = DateTime.UtcNow, up;
-  public bool Busy => busy; public bool Ready => child != null && !warming && !broken;
+  public bool Bare => false; public bool Busy => busy; public bool Ready => child != null && !warming && !broken;
   const string Lost = "[The line to you fell in the middle of the work and the last answer was lost. The conversation so far is above. Part of the work may already be done, so look if needed, and go on from where you were.]";
   const string Warm = "(warm-up before the user speaks: answer only with the word ok, no tools)";
 

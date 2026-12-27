@@ -34,6 +34,17 @@ enum Prompt {
     ].filter { !$0.isEmpty }.joined(separator: "\n\n")
   }
 
+  /// For a model on this computer: short, because it reads slowly and forgets early.
+  static var local: String {
+    let c = Config.shared
+    let links = Links.shared.card()
+    return LocalWords.prompt(
+      user: c.userName, date: Date().formatted(Date.FormatStyle(date: .complete, time: .omitted, locale: Locale(identifier: "en_US"))),
+      more: [
+        "# Mouse and keyboard\n" + Pointer.now.rule, kept(1200, 1200), world(900),
+        links.isEmpty ? "" : "# Connected services\n" + String(links.prefix(1200)),
+      ].filter { !$0.isEmpty })
+  }
   static var system: String {
     let c = Config.shared
     return """

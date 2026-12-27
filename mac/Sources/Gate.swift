@@ -194,6 +194,18 @@ struct Gate: Equatable {
     c.held = (what, Date())
     return false
   }
+  /// The same rule for every conversation; the one in the Claude app is asked about in a window.
+  static func permitted(_ g: Gate, _ what: String = "", confirmed: Bool, asked: String = "", lane: String = "main") async -> Bool {
+    if lane == "app" { return Config.shared.askBeforeRisky ? await Consent.ask(g.word, what) : true }
+    return await allowed(g, what, confirmed: confirmed, asked: asked, lane: lane)
+  }
+  static func no(_ word: String, _ what: String, _ lane: String) async -> String {
+    lane == "main"
+      ? await ask(word, what)
+      : lane == "app"
+        ? "NOT DONE: \(word) was put before the user in a window on this Mac and they did not approve it. Do not try it again or in another way; say in one sentence what was not done"
+        : helper(word)
+  }
   static func helper(_ word: String) -> String {
     "NOT DONE: \(word) needs the user's own yes, which a helper cannot get, unless they asked for exactly this: then retry with asked=<their sentence, copied exactly>. Otherwise finish the rest and say in your answer what waits for their yes"
   }

@@ -9,11 +9,15 @@ protocol Brain: AnyObject {
   func again() -> Bool  // nothing arrives any more: ask anew from the same point
   func pack()  // they are away: sum up a long conversation now, so that it does not stop their work later
   var packing: Bool { get }
+  func near()  // they have just called him: a sentence is about to come
+  var bare: Bool { get }  // wants only their own sentence, without what the Mac adds around it
 }
 extension Brain {
   func again() -> Bool { false }
   func pack() {}
   var packing: Bool { false }
+  func near() {}
+  var bare: Bool { false }
 }
 struct BrainEvents { var text: (String) -> Void, tool: (String) -> Void, done: () -> Void, alive: () -> Void = {}, state: (String?) -> Void }  // alive = anything at all arrived
 

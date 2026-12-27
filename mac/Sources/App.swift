@@ -25,6 +25,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let c = Conductor.shared
     let stage = Stage()
     c.stage = stage
+    ClaudeApp.shared.follow()
     let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let m = NSMenu()
     m.delegate = self

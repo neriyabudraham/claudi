@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 let args = CommandLine.arguments
+if args.count == 2, args[1] == "--hands" { Relay.run() }  // started by the Claude app: only passes words on, before anything else wakes up
 setvbuf(stdout, nil, _IOLBF, 0)  // what a run says is seen when it is said
 func png(_ i: NSImage, _ p: String) {
   let r = NSBitmapImageRep(data: i.tiffRepresentation!)!

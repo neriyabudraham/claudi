@@ -45,7 +45,7 @@ enum Pointer: String, CaseIterable {
   }
   /// Steps inside the page in front that are done on the screen instead, because they want to see the work.
   func hides(_ op: String, front: Bool, lane: String) -> Bool {
-    self == .show && front && lane == "main" && ["click", "fill", "type", "select", "check", "press"].contains(op)
+    self == .show && front && Tools.front(lane) && ["click", "fill", "type", "select", "check", "press"].contains(op)
   }
   static func needed(_ what: String) -> NSError {
     NSError(

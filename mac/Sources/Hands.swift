@@ -29,10 +29,16 @@ final class Hands {
   var shotRect = CGRect.zero, shotSize = CGSize(width: 1, height: 1)
   var tuned = Set<pid_t>()
   let lock = NSLock()
-  private var stopFlag = false, turns = 0, toldAt = Date.distantPast
+  private var stopFlag = false, stopAt = Date.distantPast, turns = 0, toldAt = Date.distantPast
   var onCursor: ((Bool) -> Void)?  // true while the hand is moving
 
-  func stop() { lock.withLock { stopFlag = true } }
+  func stop() {
+    lock.withLock {
+      stopFlag = true
+      stopAt = Date()
+    }
+  }
+  var sinceStop: Double { Date().timeIntervalSince(lock.withLock { stopAt }) }
   func arm() { lock.withLock { stopFlag = false } }
   func told() {
     lock.withLock {
@@ -280,6 +286,13 @@ final class Hands {
     return (j, "image \(img.width)x\(img.height); click with x,y in image pixels")
   }
 
+  /// The same picture, the same size in pixels, in fewer bytes: another app has a limit on what a tool may answer. nil: it cannot be made to fit.
+  static func small(_ d: Data, _ most: Int) -> Data? {
+    if d.count <= most { return d }
+    guard let b = NSBitmapImageRep(data: d) else { return nil }
+    for q in [0.4, 0.25, 0.12] { if let s = b.representation(using: .jpeg, properties: [.compressionFactor: q]), s.count <= most { return s } }
+    return nil
+  }
   private func arrived() -> String {  // what they know about the site in front, the first time they get there
     guard let f = front(), isBrowser(f), let w = window(AXUIElementCreateApplication(f.processIdentifier)), let p = page(w), !Web.blank(p) else {
       return ""
