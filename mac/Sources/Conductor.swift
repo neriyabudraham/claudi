@@ -103,6 +103,8 @@ final class Conductor: ObservableObject {
     busy = false
     Know.fresh()
     Crew.shared.rest()
+    if Config.shared.brain != .cli { Cli.shared.leave() }
+    if Config.shared.brain != .app { ClaudeApp.shared.leave() }
     let ev = BrainEvents(
       text: { [weak self] in self?.speak($0) }, tool: { [weak self] in self?.tool($0) }, done: { [weak self] in self?.done() },
       alive: { [weak self] in self?.alive() },

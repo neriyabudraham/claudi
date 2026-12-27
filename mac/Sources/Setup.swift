@@ -15,6 +15,9 @@ final class Cli: ObservableObject {
   var still = false  // for pictures: nothing is really asked
   @Published var page: URL?  // the sign-in page, for when the browser did not open by itself
   private var run: Process?, keys: Pipe?, said = ""
+  var alone = CommandLine.arguments.count == 1  // the app itself, which brings what is missing without being asked
+  private var tried = false, bringing: Process?, round = 0, pause = 20.0
+  @Published var halts = false  // what runs now can be stopped
 
   static let places = ["\(NSHomeDirectory())/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
   static var path: String? { places.first { FileManager.default.isExecutableFile(atPath: $0) } }
@@ -24,7 +27,9 @@ final class Cli: ObservableObject {
     return e
   }
   /// A short errand of another program. most: seconds until it is stopped.
-  static func errand(_ bin: String, _ args: [String], _ most: Double, all: Bool = false) -> (code: Int32, text: String) {
+  static func errand(_ bin: String, _ args: [String], _ most: Double, all: Bool = false, began: ((Process) -> Void)? = nil) -> (
+    code: Int32, text: String
+  ) {
     let p = Process()
     let o = Pipe()
     p.executableURL = URL(fileURLWithPath: bin)
@@ -35,7 +40,8 @@ final class Cli: ObservableObject {
     p.standardOutput = o
     if all { p.standardError = o } else { p.standardError = FileHandle.nullDevice }
     do { try p.run() } catch { return (-1, error.localizedDescription) }
-    let late = DispatchWorkItem { p.terminate() }
+    began?(p)
+    let late = DispatchWorkItem { Hands.end(p.processIdentifier) }
     DispatchQueue.global().asyncAfter(deadline: .now() + most, execute: late)
     let d = o.fileHandleForReading.readDataToEndOfFile()
     p.waitUntilExit()
@@ -43,8 +49,12 @@ final class Cli: ObservableObject {
     return (p.terminationStatus, plain(String(decoding: d, as: UTF8.self)))
   }
   /// The same errand on a thread of its own. The threads that async work shares are as few as the cores of the Mac: when some of them stand and wait for a program, everything else waits too, the voice first.
-  static func aside(_ bin: String, _ args: [String], _ most: Double, all: Bool = false) async -> (code: Int32, text: String) {
-    await withCheckedContinuation { k in DispatchQueue.global(qos: .userInitiated).async { k.resume(returning: errand(bin, args, most, all: all)) } }
+  static func aside(_ bin: String, _ args: [String], _ most: Double, all: Bool = false, began: ((Process) -> Void)? = nil) async -> (
+    code: Int32, text: String
+  ) {
+    await withCheckedContinuation { k in
+      DispatchQueue.global(qos: .userInitiated).async { k.resume(returning: errand(bin, args, most, all: all, began: began)) }
+    }
   }
   static func plain(_ s: String) -> String { s.replacingOccurrences(of: "\u{1b}\\[[0-9;?]*[ -/]*[@-~]", with: "", options: .regularExpression) }  // without the colours of a terminal
   /// Signed in, not signed in, or an answer that says neither.
@@ -67,7 +77,7 @@ final class Cli: ObservableObject {
     if still { return }
     if !again, stand == .installing || stand == .entering { return }
     guard let bin = Self.path else {
-      stand = .missing
+      missed()
       return
     }
     if stand != .ready { stand = .looking }
@@ -82,6 +92,35 @@ final class Cli: ObservableObject {
     if on == nil { log("claude: status \(code)") }
     stand = on == true ? .ready : on == false ? .out : .failed("קלוד קוד מותקן, אבל לא ענה לשאלה אם הוא מחובר. בדרך כלל עדכון פותר את זה.")
     if on == true, was != .ready, Config.shared.brain == .cli, Conductor.shared.trouble != nil { Conductor.shared.connect() }
+  }
+
+  /// It is not on this Mac, so it is brought, with nothing to press. Once: after they stopped it, or after it went wrong, it waits for them.
+  func missed() {
+    if still || stand == .installing { return }
+    if case .failed = stand { return }
+    stand = .missing
+    guard alone, !tried, Config.shared.brain == .cli, !Place.wrong else { return }
+    tried = true
+    log("claude: not here, bringing it")
+    install()
+  }
+  /// What a sentence gets for an answer until it is here.
+  static var absent: String { shared.stand == .installing ? "קלוד קוד בהתקנה. כשהיא תסתיים אפשר לבקש שוב." : "קלוד קוד לא מותקן. ההתקנה בהגדרות." }
+  /// They have stopped the installation.
+  func halt() {
+    guard halts else { return }
+    round += 1
+    halts = false
+    if let p = bringing { Hands.end(p.processIdentifier) }
+    bringing = nil
+    stand = .missing
+    log("claude: installer stopped")
+  }
+  /// Something else thinks now. Back here, it starts again by itself.
+  func leave() {
+    halt()
+    tried = false
+    if case .failed = stand, Self.path == nil { stand = .missing }
   }
 
   /// Its own update command. A copy that came with Homebrew updates through Homebrew.
@@ -99,15 +138,37 @@ final class Cli: ObservableObject {
   }
   /// Anthropic's installer, as it is on their site. It comes whole before it runs.
   func install() {
+    if still { return }
+    round += 1
+    let n = round
     stand = .installing
+    halts = true
     Task.detached {
       let s =
         "set -e; f=$(/usr/bin/mktemp -t claude); trap '/bin/rm -f \"$f\"' EXIT; /usr/bin/curl -fsSL --proto '=https' --proto-redir '=https' -o \"$f\" https://claude.ai/install.sh; /bin/bash \"$f\""
-      let r = await Self.aside("/bin/bash", ["-c", s], 900, all: true)
+      let r = await Self.aside("/bin/bash", ["-c", s], 1800, all: true) { p in
+        DispatchQueue.main.async { if self.round == n { self.bringing = p } else { Hands.end(p.processIdentifier) } }
+      }
       log("claude: installer \(r.code)")
       await MainActor.run {
+        guard self.round == n else { return }
+        self.bringing = nil
+        self.halts = false
         if Self.path != nil {
           self.look(again: true)
+          if App.shared?.window?.isVisible != true, self.alone {
+            Conductor.shared.notice("קלוד קוד מותקן. אם עוד לא נכנסת לחשבון Claude, הכניסה בהגדרות.")
+          }
+          return
+        }
+        if [6, 7, 28, 35].contains(r.code), self.alone {  // no connection: again by itself, each time after a longer while
+          self.stand = .failed("אין חיבור לאתר של Anthropic. ההתקנה תתחיל לבד כשהחיבור יחזור.")
+          let t = self.pause
+          self.pause = min(600, t * 1.6)
+          DispatchQueue.main.asyncAfter(deadline: .now() + t) {
+            guard self.round == n, Config.shared.brain == .cli, case .failed = self.stand else { return }
+            if Self.path == nil { self.install() } else { self.look(again: true) }
+          }
           return
         }
         let last = r.text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty } ?? ""
@@ -218,7 +279,7 @@ struct CliView: View {
       switch cli.stand {
       case .looking: wait("בודקים את קלוד קוד במחשב")
       case .missing: missing
-      case .installing: wait("מביאים את קלוד קוד מהאתר של Anthropic")
+      case .installing: installing
       case .out: out
       case .entering: entering
       case .ready:
@@ -231,7 +292,7 @@ struct CliView: View {
       case .failed(let t):
         Text(verbatim: t).fixedSize(horizontal: false, vertical: true)
         HStack(spacing: 14) {
-          Button("ניסיון נוסף") { cli.look(again: true) }
+          Button("ניסיון נוסף") { if Cli.path == nil { cli.install() } else { cli.look(again: true) } }
           if Cli.path != nil { Button("עדכון קלוד קוד") { cli.renew() } }
           SwiftUI.Link("ההוראות של Anthropic", destination: Self.help).font(.callout)
         }
@@ -244,6 +305,25 @@ struct CliView: View {
       Text(verbatim: t)
     }
   }
+  @ViewBuilder private var installing: some View {
+    if cli.halts {
+      Text("קלודי חושב בעזרת קלוד קוד, התוכנה של Anthropic. היא לא הייתה במחשב הזה, ולכן קלודי מתקין אותה עכשיו.").fixedSize(
+        horizontal: false, vertical: true)
+      HStack(spacing: 10) {
+        ProgressView().controlSize(.small)
+        Text("מתקינים את קלוד קוד")
+        Button("ביטול") { cli.halt() }.accessibilityLabel("ביטול ההתקנה")
+      }
+      free
+    } else {
+      wait("מעדכנים את קלוד קוד")
+    }
+  }
+  private var free: some View {
+    Hint(
+      "ההתקנה יורדת מ-claude.ai, האתר של Anthropic. אין מנוי? ב״חיבור אחר״ יש שתי דרכים בלי תשלום: האפליקציה של קלוד בחשבון חינמי, או מודל שרץ במחשב."
+    )
+  }
   @ViewBuilder private var missing: some View {
     Text("קלודי חושב בעזרת קלוד קוד, התוכנה של Anthropic, עם המנוי שלך ל-Claude. היא עוד לא מותקנת במחשב הזה.").fixedSize(
       horizontal: false, vertical: true)
@@ -251,9 +331,7 @@ struct CliView: View {
       Button("התקנת קלוד קוד") { cli.install() }.buttonStyle(.borderedProminent).tint(Color.coral)
       SwiftUI.Link("ההוראות של Anthropic", destination: Self.help).font(.callout)
     }
-    Hint(
-      "ההתקנה יורדת מ-claude.ai, האתר של Anthropic. אין מנוי? ב״חיבור אחר״ יש שתי דרכים בלי תשלום: האפליקציה של קלוד בחשבון חינמי, או מודל שרץ במחשב."
-    )
+    free
   }
   @ViewBuilder private var out: some View {
     Text("קלוד קוד מותקן. נשאר להיכנס לחשבון Claude שלך.")

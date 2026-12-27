@@ -158,12 +158,17 @@ extension Checks {
     }
     cli.page = URL(string: "https://claude.ai/oauth/authorize")
     for (n, x) in [
-      ("missing", Cli.Stand.missing), ("installing", .installing), ("out", .out), ("entering", .entering), ("ready", .ready),
-      ("failed", .failed("אין חיבור לאתר של Anthropic, ולכן ההתקנה לא התחילה.")),
+      ("missing", Cli.Stand.missing), ("out", .out), ("entering", .entering), ("ready", .ready),
+      ("failed", .failed("אין חיבור לאתר של Anthropic. ההתקנה תתחיל לבד כשהחיבור יחזור.")),
     ] {
       cli.stand = x
       shot("step1-\(n)", SettingsView(step: 1))
     }
+    cli.stand = .installing
+    cli.halts = true
+    shot("step1-installing", SettingsView(step: 1))
+    cli.halts = false
+    shot("step1-updating", SettingsView(step: 1))
     cli.stand = .entering
     cli.word = "הקוד לא שלם. מעתיקים את כולו, כולל הסימן # שבאמצע."
     shot("step1-half", SettingsView(step: 1))
@@ -198,7 +203,10 @@ extension Checks {
     lo.picks.append(LocalPick(server: os, model: q2))
     shot("local-two", SettingsView(step: 1))
     cf.brain = .app
-    for (n, x) in [("missing", ClaudeApp.Stand.missing), ("off", .off), ("restart", .restart), ("ready", .ready), ("spoilt", .spoilt)] {
+    for (n, x) in [
+      ("missing", ClaudeApp.Stand.missing), ("getting", .getting(0.42)), ("checking", .getting(nil)),
+      ("failed", .failed(GetClaude.why(URLError(.timedOut)))), ("off", .off), ("restart", .restart), ("ready", .ready), ("spoilt", .spoilt),
+    ] {
       ca.stand = x
       shot("app-\(n)", SettingsView(step: 1), dark: n == "ready")
     }
@@ -342,10 +350,68 @@ extension Checks {
     let c = Cli.shared
     print("      this Mac calls the app \(Place.name) and its folder \(Place.folder)")
     if Cli.path == nil {
+      let kind = Config.shared.brain
       c.look()
       ok(c.stand == .missing, "no Claude Code yet: \(c.stand)")
-      c.install()
+      c.alone = true
+      Config.shared.brain = .local
+      c.look()
+      ok(c.stand == .missing, "another mind is chosen: it is left out")
+      Config.shared.brain = .cli
+      c.look()
+      ok(c.stand == .installing && c.halts, "missing, so it comes by itself: \(c.stand)")
+      _ = wait(3) { false }
+      c.halt()
+      ok(c.stand == .missing && !wait(4) { Cli.path != nil }, "stopped in the middle: \(c.stand)")
+      c.look()
+      ok(c.stand == .missing, "it does not start again behind their back")
+      c.leave()
+      c.look()
+      ok(c.stand == .installing, "chosen again, it comes again")
+      Config.shared.brain = kind
+      let from = Date()
+      defer { print("      brought in \(Int(Date().timeIntervalSince(from))) s") }
       ok(wait(600) { c.stand != .installing && c.stand != .looking } && Cli.path != nil, "installed: \(Cli.path ?? "nowhere") \(c.stand)")
+    }
+    // Anthropic's own app, for somebody without a subscription: chosen, and it comes, opens and knows Claudi
+    let a = ClaudeApp.shared
+    if ClaudeApp.app == nil {
+      let kind = Config.shared.brain
+      let from = Date()
+      a.look()
+      ok(a.stand == .missing, "no Claude app yet: \(a.stand)")
+      a.alone = true
+      Config.shared.brain = .app
+      a.look()
+      var most = 0.0
+      ok(
+        wait(90) {
+          if case .getting(let x?) = a.stand { return x > 0.02 }
+          return false
+        }, "it comes by itself: \(a.stand)")
+      a.halt()
+      ok(wait(20) { a.stand == .missing } && ClaudeApp.app == nil, "stopped in the middle: \(a.stand)")
+      a.look()
+      ok(a.stand == .missing, "it does not start again behind their back")
+      a.bring()
+      ok(
+        wait(900) {
+          if case .getting(let x) = a.stand {
+            most = max(most, x ?? 1)
+            return false
+          }
+          return true
+        } && ClaudeApp.app != nil && most == 1,
+        "the Claude app is here after \(Int(Date().timeIntervalSince(from))) s: \(ClaudeApp.app?.path ?? "nowhere") \(a.stand)")
+      if let at = ClaudeApp.app {
+        ok(GetClaude.signed(at), "Anthropic made it")
+        ok(wait(60) { ClaudeApp.running != nil }, "it is open")
+        ok(HandsFile.command(try? Data(contentsOf: ClaudeApp.file)) == Bundle.main.executablePath, "Claudi is in its list of tools")
+        print("      then: \(a.stand)")
+        ClaudeApp.running?.forceTerminate()
+      }
+      a.alone = false
+      Config.shared.brain = kind
     }
     c.look(again: true)
     ok(wait(40) { c.stand == .out }, "nobody is signed in: \(c.stand)")

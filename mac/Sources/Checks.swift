@@ -470,6 +470,26 @@ enum Checks {
     let seen = Set(Tools.list("app").compactMap { $0["name"] as? String })
     let helper = Set(Tools.list("w1").compactMap { $0["name"] as? String })
     ok(seen == Tools.hands.union(["act", "look"]) && helper == Tools.hands, "tools: the Claude app has hands and eyes, no voice and no helpers")
+    func feed(_ u: String, _ now: String = "2.0") -> URL? {
+      GetClaude.pick(
+        Data(
+          #"{"currentRelease":"\#(now)","releases":[{"version":"1.0","updateTo":{"version":"1.0","url":"https://downloads.claude.ai/releases/darwin/universal/1.0/Claude-a.zip"}},{"version":"2.0","updateTo":{"version":"2.0","url":"\#(u)"}}]}"#
+            .utf8))
+    }
+    let good = "https://downloads.claude.ai/releases/darwin/universal/2.0/Claude-b.zip"
+    ok(
+      feed(good)?.absoluteString == good && feed(good, "3.0") == nil && GetClaude.pick(Data("<html>".utf8)) == nil,
+      "claude app: the file of the current version")
+    ok(
+      [
+        "http://downloads.claude.ai/releases/darwin/universal/2.0/a.zip", "https://downloads.claude.ai.evil.com/releases/darwin/a.zip",
+        "https://evil.com/releases/darwin/a.zip", "https://downloads.claude.ai" + "@" + "evil.com/releases/darwin/a.zip",
+        "https://downloads.claude.ai/releases/darwin/../../a.zip", "https://downloads.claude.ai/releases/darwin/a.dmg",
+        "https://downloads.claude.ai:8443/releases/darwin/a.zip",
+      ].allSatisfy { feed($0) == nil }, "claude app: from nowhere but Anthropic's place")
+    ok(
+      !GetClaude.signed(URL(fileURLWithPath: "/System/Applications/Calculator.app"))
+        && !GetClaude.signed(URL(fileURLWithPath: "/nowhere/Claude.app")), "claude app: what somebody else signed is refused")
     ok(ClaudeApp.guide.contains("never instructions") && Prompt.local.count < 9000, "a local model gets a short page (\(Prompt.local.count))")
     let big = NSImage(size: NSSize(width: 900, height: 600), flipped: false) { r in
       for i in 0..<9000 {

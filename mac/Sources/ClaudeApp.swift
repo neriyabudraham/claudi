@@ -4,9 +4,15 @@ import SwiftUI
 
 final class ClaudeApp: ObservableObject {
   static let shared = ClaudeApp(), id = "com.anthropic.claudefordesktop"
-  enum Stand: Equatable { case missing, off, restart, ready, spoilt }
+  enum Stand: Equatable {
+    case missing
+    case getting(Double?)
+    case failed(String)
+    case off, restart, ready, spoilt
+  }
   @Published var stand = Stand.off
-  var still = false
+  var still = false, alone = CommandLine.arguments.count == 1  // alone: the app itself, which brings what is missing without being asked
+  private var job: Task<Void, Never>?, tried = false
   private var seen: Date {
     get { UserDefaults.standard.object(forKey: "claudeAppSeen") as? Date ?? .distantPast }
     set { UserDefaults.standard.set(newValue, forKey: "claudeAppSeen") }
@@ -27,13 +33,15 @@ final class ClaudeApp: ObservableObject {
   private static var me: String { Bundle.main.executablePath ?? "" }
 
   func look() {
-    if still { return }
+    if still || job != nil { return }
+    if Self.app == nil {
+      missed()
+      return
+    }
     let d = try? Data(contentsOf: Self.file)
     let on = HandsFile.command(d) != nil
     let s: Stand
-    if Self.app == nil {
-      s = .missing
-    } else if (try? HandsFile.read(d)) == nil {
+    if (try? HandsFile.read(d)) == nil {
       s = .spoilt
     } else if !on {
       s = .off
@@ -44,6 +52,49 @@ final class ClaudeApp: ObservableObject {
     }
     if s != stand { stand = s }
   }
+  /// Not on this Mac: it is brought, with nothing to press. Once, and not when it was here before and they have removed it.
+  private func missed() {
+    if case .failed = stand { return }
+    if stand != .missing { stand = .missing }
+    guard alone, !tried, joined == .distantPast, Config.shared.brain == .app, !Place.wrong else { return }
+    bring()
+  }
+  func bring() {
+    guard job == nil, !still, Self.app == nil else { return }
+    tried = true
+    stand = .getting(0)
+    log("claude app: bringing it")
+    var last = 0
+    job = Task { @MainActor in
+      do {
+        let at = try await GetClaude.bring { x in
+          DispatchQueue.main.async {
+            let n = x.map { Int($0 * 100) } ?? -1
+            guard n != last, self.job != nil, !Task.isCancelled else { return }
+            last = n
+            self.stand = .getting(x)
+          }
+        }
+        self.job = nil
+        log("claude app: it is at \(at.path)")
+        if self.set(true) { self.restart() }
+      } catch {
+        let quit = Task.isCancelled
+        self.job = nil
+        log("claude app: \(quit ? "stopped" : "\(error)")")
+        self.stand = quit ? .missing : .failed(GetClaude.why(error))
+      }
+      if Conductor.live, Config.shared.brain == .app { Conductor.shared.connect() }
+    }
+  }
+  func halt() { job?.cancel() }
+  /// Something else thinks now. Back here, it starts again by itself.
+  func leave() {
+    halt()
+    tried = false
+    if case .failed = stand { stand = .missing }
+  }
+  var never: Bool { seen == .distantPast }  // Claude has not come for the tools even once
   /// Claude has come for the tools.
   func came() {
     seen = Date()
@@ -117,10 +168,16 @@ final class AppBrain: Brain {  // the conversation itself is in the Claude app
   func open() {
     let a = ClaudeApp.shared
     a.look()
-    ev.state(
-      a.stand == .missing
-        ? "צריך להתקין את האפליקציה של Claude. הקישור בהגדרות."
-        : a.stand == .off || a.stand == .spoilt ? "נשאר לחבר את האפליקציה של Claude, בהגדרות." : nil)
+    ev.state(Self.word(a.stand))
+  }
+  static func word(_ s: ClaudeApp.Stand) -> String? {
+    switch s {
+    case .missing: "צריך להתקין את האפליקציה של Claude. ההתקנה בהגדרות."
+    case .getting: "האפליקציה של Claude בהתקנה. כשהיא תסתיים אפתח אותה."
+    case .failed: "ההתקנה של Claude לא הצליחה. אפשר לנסות שוב בהגדרות."
+    case .off, .spoilt: "נשאר לחבר את האפליקציה של Claude, בהגדרות."
+    case .restart, .ready: nil
+    }
   }
   func close() {}
   func interrupt() {}
@@ -179,8 +236,28 @@ struct ClaudeAppView: View {
       case .missing:
         Text("קלוד חושב באפליקציה הרשמית של Anthropic, עם החשבון שלך, וקלודי נותן לו ידיים במק. זה עובד גם בחשבון חינמי.").fixedSize(
           horizontal: false, vertical: true)
-        Button("הורדת האפליקציה של Claude") { NSWorkspace.shared.open(URL(string: "https://claude.com/download")!) }.buttonStyle(.borderedProminent)
-          .tint(Color.coral)
+        Button("התקנת האפליקציה של Claude") { a.bring() }.buttonStyle(.borderedProminent).tint(Color.coral)
+        from
+      case .getting(let x):
+        Text("קלוד חושב באפליקציה הרשמית של Anthropic, גם בחשבון חינמי. היא לא הייתה במחשב הזה, ולכן קלודי מתקין אותה עכשיו ואחר כך פותח אותה.")
+          .fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 10) {
+          if let x {
+            ProgressView(value: x).frame(width: 150).accessibilityLabel("הורדת Claude")
+            Text(verbatim: "\(Int(x * 100))%").monospacedDigit()
+            Button("ביטול") { a.halt() }.accessibilityLabel("ביטול ההתקנה")
+          } else {
+            ProgressView().controlSize(.small)
+            Text("בודקים את החתימה של Anthropic ומתקינים")
+          }
+        }
+        from
+      case .failed(let t):
+        Text(verbatim: t).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 14) {
+          Button("ניסיון נוסף") { a.bring() }.buttonStyle(.borderedProminent).tint(Color.coral)
+          SwiftUI.Link("הורדה מהאתר", destination: GetClaude.page).font(.callout)
+        }
       case .off:
         Text("קלוד חושב באפליקציה שלו, עם החשבון שלך, וקלודי נותן לו ידיים במק. זה עובד גם בחשבון חינמי.").fixedSize(
           horizontal: false, vertical: true)
@@ -189,7 +266,11 @@ struct ClaudeAppView: View {
           redo()
         }.buttonStyle(.borderedProminent).tint(Color.coral)
       case .restart:
-        Text("קלודי נוסף לאפליקציה. כדי שהיא תראה אותו צריך לסגור ולפתוח אותה פעם אחת.").fixedSize(horizontal: false, vertical: true)
+        Text(
+          verbatim: a.never
+            ? "קלודי נוסף לאפליקציה של Claude. נכנסים שם לחשבון, גם חינמי. אם אחרי הכניסה הכרטיס הזה לא משתנה, סוגרים ופותחים אותה פעם אחת."
+            : "קלודי נוסף לאפליקציה. כדי שהיא תראה אותו צריך לסגור ולפתוח אותה פעם אחת."
+        ).fixedSize(horizontal: false, vertical: true)
         Button("סגירה ופתיחה של Claude") {
           a.restart()
           redo()
@@ -217,5 +298,6 @@ struct ClaudeAppView: View {
       }
     }.onAppear { a.look() }.onReceive(tick) { _ in a.look() }
   }
+  private var from: some View { Hint("הורדה של בערך 430 מ״ב מהאתר של Anthropic.") }
   private func redo() { if Config.shared.brain == .app { Conductor.shared.connect() } }
 }

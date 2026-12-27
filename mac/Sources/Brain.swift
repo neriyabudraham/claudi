@@ -309,7 +309,10 @@ final class ProcessPipe: LinePipe {
         + (hp.count > 1 ? ["-p", String(hp[1])] : []) + [String(hp[0]), there]
     } else {
       guard let bin = Cli.path else {
-        onClose?("קלוד קוד לא מותקן")
+        DispatchQueue.main.async {
+          Cli.shared.missed()
+          self.onClose?(Cli.absent)
+        }
         return
       }
       let f = Config.dir.appendingPathComponent("hands-\(seat.lane)-\(UUID().uuidString.prefix(8)).json")
