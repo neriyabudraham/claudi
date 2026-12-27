@@ -82,10 +82,8 @@ extension Checks {
       "https://github.com/neriyabudraham/claudi/../../someone/a.zip", "https://claudi.botomat.co.il.example.com/a.zip",
     ]
     ok(
-      foreign.allSatisfy { news(8, $0, good) == nil } && news(8, here, "abc") == nil
-        && Update.words(nil, .current, able: true, version: "1.1").contains("1.1")
-        && Update.words(nil, .failed, able: true, version: "1.1") != Update.words(nil, .current, able: true, version: "1.1")
-        && Update.read(Data("<html>".utf8), now: 7) == nil, "update: from nowhere else, and never without a sum")
+      foreign.allSatisfy { news(8, $0, good) == nil } && news(8, here, "abc") == nil && Update.read(Data("<html>".utf8), now: 7) == nil,
+      "update: from nowhere else, and never without a sum")
 
     let screen = NSRect(x: 0, y: 25, width: 1440, height: 850)
     for f in [
@@ -171,38 +169,6 @@ extension Checks {
     cli.page = nil
     cli.stand = .out
     shot("step1-out", SettingsView(step: 1), dark: true)
-    let lo = Local.shared
-    let ca = ClaudeApp.shared
-    let cf = Config.shared
-    let mind = cf.brain
-    lo.still = true
-    ca.still = true
-    let os = LocalServer(kind: .ollama, base: LocalServer.ports[0])
-    let q = LocalModel(
-      name: "gemma4:e4b", title: "gemma4:e4b", size: 6_600_000_000, room: 262144, tools: true, sees: true, thinks: true, away: false, loaded: 0)
-    cf.brain = .local
-    for (n, x, y) in [
-      ("looking", Local.Stand.looking, nil), ("none", .none, nil), ("empty", .empty, nil),
-      ("pull", .empty, Local.Pull(name: "gemma4:e4b", part: 0.42)),
-      ("failed", .empty, Local.Pull(name: "gemma4:e4b", word: "ההורדה נעצרה באמצע. ניסיון נוסף ממשיך מאותו מקום.")), ("ready", .ready, nil),
-    ] as [(String, Local.Stand, Local.Pull?)] {
-      lo.stand = x
-      lo.pull = y
-      lo.servers = x == .none ? [] : [os]
-      lo.picks = x == .ready ? [LocalPick(server: os, model: q)] : []
-      shot("local-\(n)", SettingsView(step: 1), dark: n == "pull")
-    }
-    var q2 = q
-    q2.name = "qwen3.5:9b"
-    q2.title = "qwen3.5:9b"
-    lo.picks.append(LocalPick(server: os, model: q2))
-    shot("local-two", SettingsView(step: 1))
-    cf.brain = .app
-    for (n, x) in [("missing", ClaudeApp.Stand.missing), ("off", .off), ("restart", .restart), ("ready", .ready), ("spoilt", .spoilt)] {
-      ca.stand = x
-      shot("app-\(n)", SettingsView(step: 1), dark: n == "ready")
-    }
-    cf.brain = mind
     cli.stand = .ready
     shot("step1-ready", SettingsView(step: 1), dark: true)
     shot("step2", SettingsView(step: 2))
@@ -250,15 +216,7 @@ extension Checks {
     if s.turns.count < 3 { print("the made-up account did not arrive: \(s.turns.count) \(s.trouble ?? "")") }
     up.next = Update.Next(version: "1.2", build: 9, url: URL(string: "https://claudi.botomat.co.il/mac/Claudi.zip")!, sum: "")
     shot("step3-joined", SettingsView(step: 3))
-    func many(_ n: Int) -> Links.Known { Links.Known(tools: (0..<n).map { LinkTool(name: "t\($0)") }) }
-    Links.shared.pose([
-      (Link(id: "notion", name: "Notion", kind: .mcp, url: "https://mcp.notion.com/mcp"), many(14), .ready),
-      (Link(id: "monday", name: "monday", kind: .mcp, url: "https://mcp.monday.com/mcp", auth: .oauth), many(9), .trouble(LinkTrouble(.key))),
-      (Link(id: "shop", name: "החנות", kind: .api, url: "https://api.example.com", on: false), many(3), .idle),
-      (MacLinks.link("calendar"), many(0), .ready),
-    ])
     for dark in [false, true] {
-      shot("tools", SettingsView(page: .tools, step: 0), 520, 2300, dark: dark)
       shot("home", SettingsView(step: 0), 520, 2000, dark: dark)
       shot("rules", SettingsView(page: .rules, step: 0), dark: dark)
       shot("notes", SettingsView(page: .notes, step: 0), dark: dark)

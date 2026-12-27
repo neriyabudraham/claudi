@@ -110,9 +110,11 @@ sealed partial class Checks(Stage stage, string folder, string shots, Cloud clou
 
   /// <summary>The whole way: the installation, a request, the hands, the answer. The model is a stand-in, so nobody's account is used.</summary>
   async Task Claude() {
-    var had = Brain.Installed() != null; stage.Agent.Start();
+    var had = Brain.Installed() != null; stage.Alone = true; stage.Agent.Start();
     if (!had) {
-      Is("without Claude Code it offers to install it", await Until(() => stage.Card.Buttons.Contains("להתקין את Claude Code"), 8), string.Join(" | ", stage.Card.Buttons)); await Task.Delay(300); Shot("missing"); var wrong = await Setup.Install(); Is("Claude Code installs by itself", wrong == null && Brain.Installed() != null, wrong ?? ""); stage.Card.Offer(); if (wrong != null) return; stage.Agent.Redial();
+      bool Going() => stage.Card.Doing.StartsWith("מתקין את Claude Code"); Is("without Claude Code it is installed at once, and nobody is asked", await Until(Going, 8) && stage.Card.Buttons.Count == 0, stage.Card.Doing + string.Join(" | ", stage.Card.Buttons)); await Task.Delay(300); Is("and it says what is going on", stage.Card.Shown.Contains("אני מתקין אותה עכשיו"), stage.Card.Shown); Shot("missing");
+      stage.Halt(); Is("stopped, there is a button", await Until(() => stage.Card.Buttons.Contains("להתקין את Claude Code"), 8) && stage.Card.Shown.Contains("הופסקה"), stage.Card.Shown); Shot("missing-stopped"); stage.Agent.Redial(); await Task.Delay(700); Is("and it does not begin again by itself", !Going() && Brain.Installed() == null);
+      stage.Card.Press("להתקין את Claude Code"); Is("the button installs", await Until(Going, 4) && await Until(() => Brain.Installed() != null, 200)); if (!await Until(() => !Going(), 60)) return; await Until(() => stage.Card.Buttons.Count > 0, 30); Shot("missing-came"); stage.Card.Offer(); stage.Agent.Redial();
     }
     await Task.Run(() => { foreach (var p in Process.GetProcessesByName("notepad")) try { p.Kill(); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } }); await Task.Delay(800);
     var t = Stopwatch.StartNew(); stage.Say("תפתח את פנקס הרשימות ותכתוב בו שלום מקלודי"); Is("it starts to work", await Until(() => stage.Busy, 10)); await Task.Delay(900); Shot("thinking"); var done = await Until(() => !stage.Busy, 90); Shot("done");

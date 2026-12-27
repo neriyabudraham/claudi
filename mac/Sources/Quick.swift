@@ -10,7 +10,7 @@ struct Quick {
   static func match(_ raw: String, quiet: Bool = Config.shared.quiet) -> Quick? {
     let s = norm(raw)
     guard !s.isEmpty, s.count < 60 else { return nil }
-    return voice(s, quiet) ?? keys(s) ?? sound(s) ?? mouse(s, raw) ?? answers(s) ?? version(s) ?? disk(s) ?? open(s)
+    return voice(s, quiet) ?? keys(s) ?? sound(s) ?? answers(s) ?? open(s)
   }
 
   // Only the words that matter: no punctuation, no vowel marks, no "קלודי", no politeness.
@@ -27,7 +27,7 @@ struct Quick {
     }
     var w = String(t).split(separator: " ").map(String.init)
     while w.count > 1, lead.contains(w[0]) { w.removeFirst() }
-    while w.count > 1, trail.contains(w[w.count - 1]), !(w[w.count - 1].hasPrefix("קל") && ["את", "של"].contains(w[w.count - 2])) { w.removeLast() }  // "update Claudi" is about him, "open Chrome, Claudi" is to him
+    while w.count > 1, trail.contains(w[w.count - 1]) { w.removeLast() }
     return w.joined(separator: " ")
   }
   private static func m(_ s: String, _ p: String) -> Bool { s.range(of: "^(?:\(p))$", options: .regularExpression) != nil }
@@ -201,52 +201,6 @@ struct Quick {
   }
 
   // Small questions the Mac answers by itself.
-  // Himself: which version, is there a newer one, take it.
-  private static func version(_ s: String) -> Quick? {
-    let new = "(?:ה?גרסה|ה?גירסה|ה?גרסא|ה?גירסא)(?: (?:ה?חדשה|ה?אחרונה|שלך|של קלודי|של עצמך))?"
-    if m(s, "איז[והי] \(new)(?: (?:אתה|את|יש לך|מותקנת|זאת|זו))?|מה (?:מספר )?\(new)|באיז[והי] \(new) (?:אתה|את)|what version(?: are you)?") {
-      return Quick(name: "told his version") { "גרסה \(Update.version)." }
-    }
-    if m(
-      s,
-      "(?:תתעדכ(?:ן|ני)(?: לבד)?|(?:תעדכ(?:ן|ני)|עדכ(?:ן|ני)|תשדרגי?|שדרג)(?: לי)? (?:את )?(?:עצמך|קלודי|\(new)|לגרסה (?:ה?חדשה|ה?אחרונה)|את עצמך לגרסה (?:ה?חדשה|ה?אחרונה))|(?:תתקין|תוריד|תוריד ותתקין)(?: לי)? (?:את )?(?:העדכון(?: שלך)?|\(new))|update yourself|update claudi)"
-    ) {
-      return Quick(name: "updating himself") { await Update.shared.asked(go: true) }
-    }
-    if m(
-      s,
-      "(?:תבדוק|תבדקי|בדוק)(?: לי)?(?: אם)?(?: יש)?(?: לך)? (?:עדכונים|עדכון|\(new))(?: שלך| לך| לקלודי)?|(?:האם )?יש(?: לך)? (?:עדכון(?: (?:חדש|לקלודי|לך))?|\(new))|אתה (?:מעודכן|בגרסה האחרונה)|check for updates"
-    ) {
-      return Quick(name: "looked for a newer version of himself") { await Update.shared.asked(go: false) }
-    }
-    return nil
-  }
-  private static func mouse(_ s: String, _ raw: String) -> Quick? {
-    if raw.contains("?") { return nil }
-    if m(s, "(?:תזיז|תזיזי|תניע)(?: לי)?(?: רגע| קצת)* את העכבר(?: רגע| קצת)*|תראה לי (?:שאתה יכול להזיז|איך אתה מזיז) את העכבר|move the mouse") {
-      return Quick(name: "moved the mouse to show it works") { Pointer.demo() }
-    }
-    guard let p = Pointer.asked(s) else { return nil }
-    return Quick(name: "set the mouse to \(p.rawValue)") {
-      await MainActor.run { Config.shared.pointer = p }
-      if Perms.hands { return p.said }
-      await MainActor.run { Pointer.allow() }
-      return Pointer.missing
-    }
-  }
-  private static func disk(_ s: String) -> Quick? {
-    guard
-      m(
-        s,
-        "(?:(?:תפתח|תבקש|תן לי לתת לך|אני רוצה לתת לך|איך (?:אני )?(?:נותן|נותנים|לתת) לך|תקבל)(?: לי)? )?(?:את )?(?:ה)?גישה (?:ה)?מלאה (?:לכונן|לדיסק|לקבצים|למחשב)(?: שלי)?"
-      )
-    else { return nil }
-    return Quick(name: "opened the list of full disk access") {
-      if Perms.disk { return "כבר יש לי גישה מלאה לכונן." }
-      await MainActor.run { Perms.askDisk() }
-      return "פתחתי את הרשימה. מדליקים שם את \(Place.name), ואם המק מציע להפעיל אותי מחדש, מאשרים."
-    }
-  }
   private static func answers(_ s: String) -> Quick? {
     let he = Locale(identifier: "he_IL")
     let now = Date()

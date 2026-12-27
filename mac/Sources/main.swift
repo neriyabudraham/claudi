@@ -2,7 +2,6 @@ import AppKit
 import SwiftUI
 
 let args = CommandLine.arguments
-if args.count == 2, args[1] == "--hands" { Relay.run() }  // started by the Claude app: only passes words on, before anything else wakes up
 setvbuf(stdout, nil, _IOLBF, 0)  // what a run says is seen when it is said
 func png(_ i: NSImage, _ p: String) {
   let r = NSBitmapImageRep(data: i.tiffRepresentation!)!
@@ -41,14 +40,6 @@ if let i = args.firstIndex(of: "--render") {  // pictures of every mood, no wind
   exit(0)
 }
 if args.contains("--check") { exit(Checks.run() ? 0 : 1) }
-if args.contains("--mouse") {
-  Task.detached { exit(await Checks.mouse() ? 0 : 1) }
-  RunLoop.main.run()
-}  // presses for real: only on a Mac nobody sits at
-if args.contains("--pages") {
-  Task.detached { exit(await Checks.pages() ? 0 : 1) }
-  RunLoop.main.run()
-}  // a Chrome of its own, with a folder of its own: only where no Chrome is open
 if args.contains("--outside") { exit(Checks.outside() ? 0 : 1) }
 if let i = args.firstIndex(of: "--words"), args.count > i + 1 {  // what the ears make of a recording: --words a.wav
   Task {
