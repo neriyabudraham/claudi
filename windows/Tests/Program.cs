@@ -24,7 +24,7 @@ static partial class Tests {
     var home = Path.Combine(Path.GetTempPath(), "claudi-tests-" + Guid.NewGuid().ToString("n")); Directory.CreateDirectory(home);
     try {
       Words(args.Length > 0 ? args[0] : "Tests/words.json"); Shells(); Clicks(); Files(home); Quoting(); Meaning(); Ear(); Aloud(); Mouse(home); LinkRules(); LinkPapers(Path.Combine(home, "links"));
-      await Task.WhenAll(Alone(home), Entry(home), Commands(home), Server(), More(home), Down(home), Renew(home));
+      await Task.WhenAll(Alone(home), Entry(home), Commands(home), Server(), More(home), Down(home), Renew(home), Local());
     } finally { try { Directory.Delete(home, true); } catch (IOException) { } }
     Console.WriteLine($"TESTS good {good} bad {bad}"); return bad;
   }
