@@ -11,8 +11,6 @@ struct Seat {  // whose conversation it is: the one who talks to the user, or a 
   func brain(_ ev: BrainEvents) -> Brain {
     switch Config.shared.brain {
     case .api: return ApiBrain(ev, self)
-    case .local: return LocalBrain(ev, self)
-    case .app: return AppBrain(ev)
     case .cli: return CodeBrain(ev, self) { ProcessPipe(self) }
     case .ssh: return CodeBrain(ev, self) { ProcessPipe(self, ssh: Config.shared.sshTarget) }
     case .bridge: return CodeBrain(ev, self) { BridgePipe(self) }
@@ -27,14 +25,14 @@ final class Crew: ObservableObject {  // everything here runs on the main thread
     var lane: String { "w\(id)" }
   }
   private final class Desk { var brain: Brain!, piece = "", trouble: String?, sign = Date(), nudges = 0 }
-  private struct Order { let title: String, task: String, tell: Bool, said: [String] }
+  private struct Order { let title: String, task: String, tell: Bool, said: String }
   @Published private(set) var jobs: [Job] = []
   private var desks: [Int: Desk] = [:], line: [Order] = [], watching = false
 
   private static let l = NSLock()
-  private static var off: Set<String> = [], said: [String: [String]] = [:]
-  static func halted(_ lane: String) -> Bool { Tools.front(lane) ? Hands.shared.stopped : l.withLock { off.contains(lane) } }
-  static func words(_ lane: String) -> [String] { l.withLock { said[lane] ?? [] } }  // what the user said when they handed the task over: their consent, if any
+  private static var off: Set<String> = [], said: [String: String] = [:]
+  static func halted(_ lane: String) -> Bool { lane == "main" ? Hands.shared.stopped : l.withLock { off.contains(lane) } }
+  static func words(_ lane: String) -> String { l.withLock { said[lane] ?? "" } }  // what the user said when they handed the task over: their consent, if any
   var active: Bool { !jobs.isEmpty }
   var note: String {
     jobs.isEmpty
@@ -43,7 +41,7 @@ final class Crew: ObservableObject {  // everything here runs on the main thread
         + (line.isEmpty ? "" : ", \(line.count) waiting")
   }
 
-  func asked(_ a: [String: Any], said: [String]) -> ToolOut {
+  func asked(_ a: [String: Any], said: String) -> ToolOut {
     func s(_ k: String) -> String { ((a[k] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     if !s("stop").isEmpty { return ToolOut(text: stop(s("stop") == "all" ? nil : s("stop"))) }
     if s("task").isEmpty { return ToolOut(text: "nothing to do: `task` is empty", isError: true) }
@@ -65,7 +63,7 @@ final class Crew: ObservableObject {  // everything here runs on the main thread
     }
     jobs.append(j)
     d.sign = Date()
-    d.brain.say(o.task + (o.said.isEmpty ? "" : "\n\n[The user's own words: \(o.said.joined(separator: " / "))]"))
+    d.brain.say(o.task + (o.said.isEmpty ? "" : "\n\n[The user's own words: \(o.said.trimmingCharacters(in: .whitespaces))]"))
     log("helper \(n) starts")
     if !watching {
       watching = true
@@ -77,7 +75,7 @@ final class Crew: ObservableObject {  // everything here runs on the main thread
       + " Stay free for the user."
   }
   func ready() {  // one helper sits waiting, so that the next task starts at once
-    guard ![.api, .local, .app].contains(Config.shared.brain), let n = (1...Self.most).first(where: { n in !jobs.contains { $0.id == n } }),
+    guard Config.shared.brain != .api, let n = (1...Self.most).first(where: { n in !jobs.contains { $0.id == n } }),
       !desks.keys.contains(where: { n in !jobs.contains { $0.id == n } })
     else { return }
     _ = desk(n)
@@ -107,7 +105,6 @@ final class Crew: ObservableObject {  // everything here runs on the main thread
     Self.l.withLock { _ = Self.off.insert(lane) }
     desks.removeValue(forKey: n)?.brain.close()
     Act.drop(all: true, lane: lane)
-    Calls.shared.end(lane: lane)
     Chrome.shared.drop(lane)
   }
   private func finish(_ n: Int, _ d: Desk) {
@@ -165,29 +162,23 @@ final class Crew: ObservableObject {  // everything here runs on the main thread
 // What they see of them: a small row beside the character for each, with its own stop button.
 struct Chips: View {
   static let row = CGFloat(32), gap = CGFloat(6), font = NSFont.systemFont(ofSize: 13, weight: .semibold)
-  struct Row: Identifiable { let id: String, title: String, end: () -> Void }
-  static var rows: [Row] {
-    Calls.shared.all.map { c in Row(id: "c\(c.id)", title: c.title) { Calls.shared.end(c.id) } }
-      + Crew.shared.jobs.map { j in Row(id: "w\(j.id)", title: j.title) { Crew.shared.end(j.id) } }
-      + Runs.shared.all.map { r in Row(id: "r\(r.id)", title: r.title) { Runs.shared.end(r.id) } }
-  }
-  static func size(_ jobs: [Row]) -> CGSize {
+  static func size(_ jobs: [Crew.Job]) -> CGSize {
     CGSize(
       width: ceil(jobs.map { ($0.title as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0) + 74,
       height: CGFloat(jobs.count) * (row + gap))
   }
   @ObservedObject var crew = Crew.shared
-  @ObservedObject var runs = Runs.shared
-  @ObservedObject var calls = Calls.shared
   @State private var up = false
   @Environment(\.accessibilityReduceMotion) private var calm
   var body: some View {
     VStack(alignment: .leading, spacing: Self.gap) {
-      ForEach(Self.rows) { j in
+      ForEach(crew.jobs) { j in
         HStack(spacing: 7) {
           Circle().fill(Color(nsColor: Character3D.coral)).frame(width: 8, height: 8).opacity(calm || up ? 1 : 0.35).accessibilityHidden(true)
           Text(j.title).font(Font(Self.font)).lineLimit(1).foregroundStyle(Color(red: 0.16, green: 0.1, blue: 0.09))
-          Button(action: j.end) {
+          Button {
+            crew.end(j.id)
+          } label: {
             Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Color(red: 0.35, green: 0.22, blue: 0.19)).frame(
               width: 24, height: 24
             ).contentShape(Rectangle())
@@ -206,7 +197,7 @@ final class ChipPanel {
   private var shown = 0
   init() { w.contentView = NSHostingView(rootView: Chips()) }
   func follow(_ body: NSRect) {
-    let jobs = Chips.rows
+    let jobs = Crew.shared.jobs
     if jobs.isEmpty {
       if w.isVisible { w.orderOut(nil) }
       return

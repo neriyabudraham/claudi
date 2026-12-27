@@ -25,7 +25,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let c = Conductor.shared
     let stage = Stage()
     c.stage = stage
-    ClaudeApp.shared.follow()
     let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let m = NSMenu()
     m.delegate = self
@@ -52,7 +51,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     log("permissions: microphone \(Perms.mic) accessibility \(Perms.hands) screen \(Perms.eyes), voice \(Config.shared.voice)")
     Shared.shared.sync()
     Update.shared.start()
-    MacLinks.start()
     let new = !App.welcomed
     if new { settings() }
     Task { @MainActor in
@@ -127,23 +125,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     add(c.hears ? "לכתוב לקלודי…" : "לכתוב לקלודי   ⌃⌥רווח", "", #selector(write))
     if !Ears.deaf { add(c.listening ? "כיבוי ההאזנה" : "הפעלת ההאזנה", "", #selector(mic)) }
     m.addItem(.separator())
-    if Update.shared.busy {
-      add("מתעדכן…", "", #selector(settings))
-    } else if let n = Update.shared.next {
-      add("עדכון לגרסה \u{2066}\(n.version)\u{2069}", "", #selector(update))
-    } else {
-      add("בדיקת עדכון", "", #selector(update))
-    }
+    if let n = Update.shared.next { add("גרסה \u{2066}\(n.version)\u{2069} מוכנה…", "", #selector(settings)) }
     add("הגדרות…", ",", #selector(settings))
     add("יציאה", "q", #selector(quit))
   }
   @objc func tap() { Conductor.shared.tap() }
   @objc func write() { Pen.shared.show() }
   @objc func mic() { Conductor.shared.setListening(!Conductor.shared.listening) }
-  @objc func update() {
-    let known = Update.shared.next != nil
-    Task { @MainActor in Conductor.shared.notice(await Update.shared.asked(go: known)) }
-  }
   @objc func quit() { NSApp.terminate(nil) }
   func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { Place.wrong }
   func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool {
@@ -152,8 +140,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }  // opened again from Applications: they look for a window
   func applicationWillTerminate(_ n: Notification) {
     if !Place.wrong { Shared.shared.flush() }
-    Runs.shared.stopAll()
-    Links.shared.rest()
     Fall.over()
   }
   static func room<V: View>(_ v: V, _ w: CGFloat, _ h: CGFloat) -> NSWindow {
@@ -166,16 +152,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     r.isReleasedWhenClosed = false
     r.contentView = NSHostingView(rootView: v)
     return r
-  }
-  func open(page p: Page) {
-    if window == nil, !Place.wrong {
-      let w = Self.room(SettingsView(page: p), 520, 700)
-      w.center()
-      window = w
-    } else {
-      Toolbox.now.go.send(p)
-    }
-    settings()
   }
   @objc func settings() {
     if window == nil {

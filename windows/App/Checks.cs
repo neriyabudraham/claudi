@@ -45,7 +45,9 @@ sealed partial class Checks(Stage stage, string folder, string shots, Cloud clou
 
   async Task Windows() {
     var b = stage.Ball.Place; var d = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea; Is("Claudi stands whole on the screen", d.Contains(b), b + " in " + d);
-    var r = await Do(S(("do", "open"), ("app", "notepad"))); Is("Notepad opened", !r.Bad && Win.App(Win.Front()).IndexOf("notepad", StringComparison.OrdinalIgnoreCase) >= 0, r.Text); var front = Win.Foreground;
+    var r = await Do(S(("do", "open"), ("app", "notepad")));
+    if (Win.Class(Win.Foreground) == "CASCADIA_HOSTING_WINDOW_CLASS") { Console.WriteLine("the machine opened a window of its own: " + Win.Title(Win.Foreground)); r = await Do(S(("do", "open"), ("app", "notepad"))); } // the installer of WSL, on a new Windows
+    Is("Notepad opened", !r.Bad && Win.App(Win.Front()).IndexOf("notepad", StringComparison.OrdinalIgnoreCase) >= 0, r.Text); var front = Win.Foreground;
     stage.Card.Asked("תפתח את פנקס הרשימות ותכתוב שם שלום"); stage.Card.Status("עובד על המסך…", true); stage.Ball.Body.Mood = Mood.Acting; await Task.Delay(700); Is("the bubble does not take the keyboard", Win.Foreground == front && front != IntPtr.Zero, Win.Title(Win.Foreground)); Shot("working");
     stage.Card.Answer("פנקס הרשימות פתוח, וכתבתי בו שלום. לשמור את הקובץ בשם מסוים?"); stage.Card.Status("", false); stage.Ball.Body.Mood = Mood.Speaking; await Task.Delay(500); Shot("answer");
     var c = stage.Card.Place; Is("the bubble is whole on the screen and beside the body", d.Contains(c) && !c.IntersectsWith(Gdi.Rectangle.Inflate(b, -30, -30)), c + " body " + b);
@@ -110,9 +112,11 @@ sealed partial class Checks(Stage stage, string folder, string shots, Cloud clou
 
   /// <summary>The whole way: the installation, a request, the hands, the answer. The model is a stand-in, so nobody's account is used.</summary>
   async Task Claude() {
-    var had = Brain.Installed() != null; stage.Agent.Start();
+    var had = Brain.Installed() != null; stage.Alone = true; stage.Agent.Start();
     if (!had) {
-      Is("without Claude Code it offers to install it", await Until(() => stage.Card.Buttons.Contains("להתקין את Claude Code"), 8), string.Join(" | ", stage.Card.Buttons)); await Task.Delay(300); Shot("missing"); var wrong = await Setup.Install(); Is("Claude Code installs by itself", wrong == null && Brain.Installed() != null, wrong ?? ""); stage.Card.Offer(); if (wrong != null) return; stage.Agent.Redial();
+      bool Going() => stage.Card.Doing.StartsWith("מתקין את Claude Code"); Is("without Claude Code it is installed at once, and nobody is asked", await Until(Going, 8) && stage.Card.Buttons.Count == 0, stage.Card.Doing + string.Join(" | ", stage.Card.Buttons)); await Task.Delay(300); Is("and it says what is going on", stage.Card.Shown.Contains("אני מתקין אותה עכשיו"), stage.Card.Shown); Shot("missing");
+      stage.Halt(); Is("stopped, there is a button", await Until(() => stage.Card.Buttons.Contains("להתקין את Claude Code"), 8) && stage.Card.Shown.Contains("הופסקה"), stage.Card.Shown); Shot("missing-stopped"); stage.Agent.Redial(); await Task.Delay(700); Is("and it does not begin again by itself", !Going() && Brain.Installed() == null);
+      stage.Card.Press("להתקין את Claude Code"); Is("the button installs", await Until(Going, 4) && await Until(() => Brain.Installed() != null, 200)); if (!await Until(() => !Going(), 60)) return; await Until(() => stage.Card.Buttons.Count > 0, 30); Shot("missing-came"); stage.Card.Offer(); stage.Agent.Redial();
     }
     await Task.Run(() => { foreach (var p in Process.GetProcessesByName("notepad")) try { p.Kill(); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } }); await Task.Delay(800);
     var t = Stopwatch.StartNew(); stage.Say("תפתח את פנקס הרשימות ותכתוב בו שלום מקלודי"); Is("it starts to work", await Until(() => stage.Busy, 10)); await Task.Delay(900); Shot("thinking"); var done = await Until(() => !stage.Busy, 90); Shot("done");

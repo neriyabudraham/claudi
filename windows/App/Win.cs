@@ -151,6 +151,12 @@ public static class Win {
   public static void End(int code) => TerminateProcess(GetCurrentProcess(), (uint)code);
   /// <summary>The kind of the control that gets the keys now, by its name in Windows.</summary>
   public static string Focused() { var g = new Gui { size = Marshal.SizeOf(typeof(Gui)) }; if (!GetGUIThreadInfo(0, ref g) || g.focus == IntPtr.Zero) return ""; var s = new StringBuilder(128); GetClassName(g.focus, s, 128); return s.ToString(); }
+  /// <summary>Whether the keys go to a text control of the new kind, the one of the Notepad in Windows 11. A window that has just opened may not say yet where its keyboard is, so the controls in it count too.</summary>
+  public static bool Slow() {
+    const string kind = "RichEditD2D"; if (Focused().StartsWith(kind, StringComparison.Ordinal)) return true;
+    var found = false; EnumChildWindows(Foreground, (h, _) => !(found = Class(h).StartsWith(kind, StringComparison.Ordinal)), IntPtr.Zero); return found;
+  }
+  [DllImport("user32")] static extern bool EnumChildWindows(IntPtr of, Each f, IntPtr p);
   public static void MoveTo(int x, int y) {
     int l = GetSystemMetrics(76), t = GetSystemMetrics(77), w = GetSystemMetrics(78), h = GetSystemMetrics(79);
     Send(M(0x0001 | 0x8000 | 0x4000, (int)Math.Ceiling((x - l) * 65536.0 / w), (int)Math.Ceiling((y - t) * 65536.0 / h)));

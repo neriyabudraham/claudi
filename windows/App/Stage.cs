@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Net.NetworkInformation;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -13,13 +14,15 @@ namespace Claudi;
 
 public sealed partial class Stage : IDisposable {
   public readonly Agent Agent; public readonly Hands Hands = new(); public readonly Ball Ball; public readonly Card Card; public readonly Hotkey Keys; public readonly Sound Sound; readonly Tray tray; readonly Dispatcher ui = Dispatcher.CurrentDispatcher; readonly Store store;
-  string waiting = ""; bool busy, acting, setting, turned; CancellationTokenSource? job; DispatcherTimer? calm; readonly DispatcherTimer rest;
+  string waiting = ""; bool busy, acting, setting, turned; CancellationTokenSource? job; string doing = "", hello = ""; bool tried, left, account, awaits; DispatcherTimer? calm; readonly DispatcherTimer rest;
   public bool Busy => busy;
+  /// <summary>What is missing is installed without asking first. The checks turn it on only where they look at it.</summary>
+  internal bool Alone;
   const string Auto = @"Software\Microsoft\Windows\CurrentVersion\Run";
   static readonly (string Id, string Name)[] Models = [("claude-opus-5-6", "Opus 5.6, הכי חכם"), ("claude-sonnet-5-6", "Sonnet 5.6, מאוזן"), ("claude-haiku-5-5", "Haiku 5.5, הכי מהיר")];
 
   public Stage(string folder, System.Net.Http.HttpMessageHandler? by = null) {
-    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); Agent = new(folder, home, Version(), Hands, Services(folder)); Agent.Tools.Pages = new(new Browser(Hands.Visit), () => Pointer.Of(store)); store = Agent.Store; Claude = new(store); Equip(home);
+    Alone = by == null; var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); Agent = new(folder, home, Version(), Hands, Services(folder)); Agent.Tools.Pages = new(new Browser(Hands.Visit), () => Pointer.Of(store)); store = Agent.Store; Claude = new(store); Equip(home);
     Sound = new(store, folder); Ball = new(store); Card = new(Ball, Look.Font(folder)); Ball.Show(); Win.Mine = [Ball.Handle, Card.Handle];
     rest = new() { Interval = TimeSpan.FromMinutes(3) }; rest.Tick += (_, _) => { rest.Stop(); if (!busy && !Card.IsVisible) Ball.Body.Mood = Mood.Asleep; };
     tray = new(Open) { Items = Menu }; Keys = new(Press);
@@ -32,7 +35,7 @@ public sealed partial class Stage : IDisposable {
     Agent.Trouble += s => On(() => { if (busy) { Card.Status(s, true); return; } Card.Answer(s); Sound.Say(s); Ball.Body.Mood = Mood.Trouble; Calm(); if (Agent.Mind == Agent.Brain && Agent.Brain.Fault == Reason.Out) SignIn(); });
     Agent.Noted += () => On(() => { if (busy && main.Length == 0 && Agent.Note is { Length: > 0 } n) Card.Status(n, true); options?.Fresh(); });
     Agent.House.Fetched += () => On(() => { if (store.Text("brain") == "local") Agent.Redial(); options?.Fresh(); });
-    Agent.Missing += () => On(() => { setting = false; Install(); }); Agent.Released += () => On(() => { Card.Close(true); Ball.Body.Mood = Mood.Asleep; });
+    Agent.Missing += () => On(Lack); Agent.Released += () => On(() => { Card.Close(true); Ball.Body.Mood = Mood.Asleep; });
     Agent.Runs.Changed += () => On(() => { if (!busy) Quiet(); });
     Hands.Using += on => ui.Invoke(() => { acting = on; Ball.Pass(on); Card.Pass(on); if (busy) Ball.Body.Mood = on ? Mood.Acting : Mood.Thinking; });
     Sound.Called += () => { rest.Stop(); Agent.Near(); if (busy) return; if (Card.Buttons.Count == 0) Card.Asked(""); Hark(); };
@@ -44,7 +47,7 @@ public sealed partial class Stage : IDisposable {
     Hands.Chosen = () => Pointer.Of(store); Hands.Calm = Body.Calm; Ball.Body.Mood = Mood.Ready; Belong(folder, by); if (by == null) Hosting();
   }
   void On(Action f) => ui.BeginInvoke(f); internal void Options_Fresh() => options?.Fresh();
-  public void Start() { Agent.Start(); hub.Warm(); Sound.Start(); Watch(); Meet(); if (store.Yes("met")) return; store.Set("met", true); Card.Asked(""); Card.Answer("היי, אני קלודי. כותבים לי מה צריך, ואני עושה את זה במחשב. פותחים אותי בלחיצה עליי" + (Keys.Name.Length > 0 ? " או ב-\u2066" + Keys.Name + "\u2069" : "") + "."); }
+  public void Start() { Agent.Start(); hub.Warm(); Sound.Start(); Watch(); Meet(); Missed(); if (store.Yes("met")) return; store.Set("met", true); Card.Asked(""); Card.Answer(hello = "היי, אני קלודי. כותבים לי מה צריך, ואני עושה את זה במחשב. פותחים אותי בלחיצה עליי" + (Keys.Name.Length > 0 ? " או ב-\u2066" + Keys.Name + "\u2069" : "") + "."); }
 
   // ---- the user
   public void Open() { rest.Stop(); Agent.Near(); Meet(); Sound.Open(); if (Offered) Hear(false); if (!busy && Ball.Body.Mood != Mood.Trouble) Ball.Body.Mood = Mood.Listening; Card.Write(); }
@@ -67,7 +70,7 @@ public sealed partial class Stage : IDisposable {
     Card.Answer(main); Sound.Bring(t + ". " + s); Quiet(); if (answers.Count > 0 && !Sound.Talks) On(Tell);
   }
   void Quiet() {
-    var on = Agent.Going; Card.Status(on.Count == 0 ? "" : "עובד ברקע: " + (on.Count == 1 ? on[0] : on.Count + " פעולות"), false);
+    if (job != null) { Card.Status(doing, true); return; } var on = Agent.Going; Card.Status(on.Count == 0 ? "" : "עובד ברקע: " + (on.Count == 1 ? on[0] : on.Count + " פעולות"), false);
     if (Ball.Body.Mood != Mood.Trouble && !Sound.Talks) Ball.Body.Mood = on.Count > 0 ? Mood.Thinking : Mood.Ready; if (Sound.IsOpen && on.Count == 0 && !Sound.Talks) Hark(); rest.Stop(); rest.Start();
   }
   void Hark() { Card.Status("מקשיב…", false); if (Ball.Body.Mood != Mood.Trouble) Ball.Body.Mood = Mood.Listening; }
@@ -77,19 +80,34 @@ public sealed partial class Stage : IDisposable {
   };
 
   // ---- Claude Code and its account
+  /// <summary>Claude Code thinks and is not on the computer. It is installed right away, once in a run; after a stop or a failure there is a button.</summary>
+  void Lack() {
+    if (job != null) { Card.Status(doing, true); return; } setting = false; if (!Alone || tried || !Cli) { Install(); return; }
+    var first = hello.Length > 0 ? hello + "\n\n" : ""; hello = "";
+    if (!NetworkInterface.GetIsNetworkAvailable()) {
+      Card.Answer(first + "כדי לחשוב אני צריך את Claude Code, התוכנה של Anthropic. אין עכשיו חיבור לאינטרנט, ואתקין אותה כשהוא יחזור."); Card.Offer(("לנסות עכשיו", true, () => { awaits = false; Place(); }), ("לא עכשיו", false, Later)); awaits = true;
+      void Back(object? _, NetworkAvailabilityEventArgs e) { if (!e.IsAvailable) return; NetworkChange.NetworkAvailabilityChanged -= Back; On(() => { if (awaits && Cli && !setting && Brain.Installed() == null) { awaits = false; Place(); } }); }
+      NetworkChange.NetworkAvailabilityChanged += Back; return;
+    }
+    tried = true; Card.Answer(first + "אני חושב בעזרת Claude Code, התוכנה של Anthropic. היא לא הייתה במחשב הזה, ולכן אני מתקין אותה עכשיו."); Place();
+  }
+  void Place() { tried = true; During("מתקין את Claude Code…", Setup.Install, async () => { var known = await Setup.In(); if (!Cli) return; if (known) Again(); else SignIn(); }, Install, true); }
   void Install() {
-    if (setting) return; Card.Answer("כדי לעבוד אני צריך את Claude Code, התוכנה של Anthropic שדרכה אני מתחבר לחשבון Claude. ההתקנה לא דורשת סיסמת מנהל.");
-    Card.Offer(("להתקין את Claude Code", true, () => During("מתקין את Claude Code…", Setup.Install, async () => { if (await Setup.In()) Again(); else SignIn(); }, Install)), ("לא עכשיו", false, Later));
+    if (setting || !Cli) return; Card.Answer("כדי לעבוד אני צריך את Claude Code, התוכנה של Anthropic שדרכה אני מתחבר לחשבון Claude. ההתקנה לא דורשת סיסמת מנהל.");
+    Card.Offer(("להתקין את Claude Code", true, Place), ("לא עכשיו", false, Later));
   }
   void SignIn() {
     if (setting) return; Card.Answer("צריך להיכנס לחשבון Claude. הדף של Anthropic ייפתח בדפדפן, ואחרי האישור אני ממשיך מכאן.");
-    Card.Offer(("להיכנס לחשבון Claude", true, () => During("מחכה לכניסה בדפדפן…", Setup.Login, () => { Again(); return Task.CompletedTask; }, SignIn)), ("לא עכשיו", false, Later));
+    Card.Offer(("להיכנס לחשבון Claude", true, () => During("מחכה לכניסה בדפדפן…", Setup.Login, () => { if (Cli) Again(); return Task.CompletedTask; }, SignIn, true)), ("לא עכשיו", false, Later));
   }
-  void Later() { Card.Offer(); Card.Close(true); Ball.Body.Mood = Mood.Ready; }
-  async void During(string words, Func<CancellationToken, Task<string?>> work, Func<Task> then, Action retry) {
-    if (setting) return; setting = true; Card.Offer(); Card.Status(words, true); Ball.Body.Mood = Mood.Thinking; string? wrong;
+  /// <summary>Someone else thinks from now on: what was being done for Claude Code is not needed.</summary>
+  void Leave() { awaits = false; if (job == null || !account) return; left = true; job.Cancel(); }
+  void Later() { awaits = false; Card.Offer(); Card.Close(true); Ball.Body.Mood = Mood.Ready; }
+  async void During(string words, Func<CancellationToken, Task<string?>> work, Func<Task> then, Action retry, bool its = false) {
+    if (setting) return; setting = true; doing = words; account = its; Card.Offer(); Card.Status(words, true); Ball.Body.Mood = Mood.Thinking; string? wrong;
     job = new(); try { wrong = await work(job.Token); } catch (Exception e) { Log.Write("setup: " + e.Message); wrong = "זה לא הצליח. אפשר לנסות שוב."; }
-    job.Dispose(); job = null; setting = false; Card.Status("", false); Ball.Body.Mood = Mood.Ready; if (wrong == null) { await then(); return; } retry(); Card.Answer(wrong);
+    job.Dispose(); job = null; setting = false; Card.Status("", false); Ball.Body.Mood = Mood.Ready;
+    if (left) { left = false; Card.Offer(); Card.Close(true); if (Cli && Brain.Installed() == null) Lack(); return; } if (wrong == null) { await then(); return; } retry(); Card.Answer(wrong);
   }
   /// <summary>The request that waited for the installation or the account goes on by itself.</summary>
   void Again() { Agent.Redial(); if (waiting.Length > 0) { Card.Asked(waiting); Agent.Ask(waiting); } else Card.Answer("מחובר. אפשר לכתוב לי מה צריך."); }
@@ -104,7 +122,7 @@ public sealed partial class Stage : IDisposable {
     Card.Answer((asked ? "" : "אפשר גם לדבר איתי: אומרים ״היי קלודי״ ומבקשים. ") + "השמיעה היא הורדה אחת של " + Math.Round(Parts.Megabytes(Parts.Kind)) + " מ״ב. היא עובדת במחשב עצמו, והקול לא יוצא ממנו. בזמן ההקשבה Windows מציג סימן של מיקרופון ליד השעון.");
     Card.Offer(("להפעיל שמיעה", true, Fetch), ("לא עכשיו", false, Later));
   }
-  void Fetch() => During("מוריד את השמיעה…", stop => Sound.Parts.Get(new Steps(n => On(() => { if (setting) Card.Status("מוריד את השמיעה, " + n + "%", true); })).At, stop), () => { Sound.Listen(true); return Task.CompletedTask; }, () => { Card.Answer(""); Card.Offer(("להמשיך את ההורדה", true, Fetch), ("לא עכשיו", false, Later)); });
+  void Fetch() => During("מוריד את השמיעה…", stop => Sound.Parts.Get(new Steps(n => On(() => { if (setting) Card.Status(doing = "מוריד את השמיעה, " + n + "%", true); })).At, stop), () => { Sound.Listen(true); return Task.CompletedTask; }, () => { Card.Answer(""); Card.Offer(("להמשיך את ההורדה", true, Fetch), ("לא עכשיו", false, Later)); });
   /// <summary>Tells each whole percent once.</summary>
   sealed class Steps(Action<int> tell) { int last = -1; public void At(double far) { var n = (int)(far * 100); if (n != last) { last = n; tell(n); } } }
   /// <summary>Told only to someone who has just turned the hearing on; later on it is in the menu.</summary>

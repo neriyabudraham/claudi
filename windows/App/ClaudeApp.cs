@@ -75,7 +75,8 @@ public sealed class ClaudeApp(Store store) {
       foreach (var p in all.Where(Lives)) try { p.Kill(); p.WaitForExit(3000); } catch (Exception e) when (e is Win32Exception or InvalidOperationException) { }
       if (all.Any(Lives)) return false;
     } finally { foreach (var p in all) p.Dispose(); }
-    try { open("claude://claude.ai/new"); return true; } catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException) { Log.Write("claude app: " + e.Message); return false; }
+    try { using var k = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"claude\shell\open\command"); if (k == null && Plain) Process.Start(new ProcessStartInfo(Path.Combine(Local, "AnthropicClaude", "claude.exe")) { UseShellExecute = false })?.Dispose(); else open("claude://claude.ai/new"); return true; } // before it was ever opened, its links may still lead nowhere
+    catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException) { Log.Write("claude app: " + e.Message); return false; }
   }
   static bool Lives(Process p) { try { return !p.HasExited; } catch (Exception e) when (e is Win32Exception or InvalidOperationException) { return false; } }
   delegate bool Each(IntPtr h, IntPtr p); [DllImport("user32")] static extern bool EnumWindows(Each f, IntPtr p); [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr r);
@@ -127,8 +128,8 @@ public sealed partial class Stage {
     if (!Claude.Joined) { Agent.Lend(null); return; }
     Agent.Lend(() => { var g = new Guest(Agent, store.Folder, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Hands, ClaudeApp.Guide, (gate, what) => Consent.Ask(ui, store.Folder, gate, what)); g.Came += () => { Claude.Came(); On(() => options?.Fresh()); }; return g; });
   }
-  void Hosting() { Agent.App.Look = Claude.Look; Agent.App.Open = to => { try { Browse(to); return true; } catch (Exception e) { Log.Write("claude app: " + e.Message); return false; } }; if (Claude.Joined) { Claude.Follow(); OwnLink.Register(); Host(); } }
-  /// <summary>Joins the Claude app or leaves it.</summary>
-  internal bool Join(bool on) { var ok = Claude.Set(on); if (ok) { if (on) OwnLink.Register(); Host(); if (on && Claude.Since() == null) Reopen(); } if (store.Text("brain") == "app") Agent.Redial(); return ok; }
+  void Hosting() { Agent.App.Look = () => bringing != null ? AppBrain.Stand.Coming : Claude.Look(); Agent.App.Open = to => { try { Browse(to); return true; } catch (Exception e) { Log.Write("claude app: " + e.Message); return false; } }; if (Claude.Joined) { Claude.Follow(); OwnLink.Register(); Host(); } }
+  /// <summary>Joins the Claude app or leaves it. One that was only just installed has nothing of the user open in it, so it may be opened again at once.</summary>
+  internal bool Join(bool on, bool fresh = false) { var ok = Claude.Set(on); if (ok) { if (on) OwnLink.Register(); Host(); if (on && (fresh || Claude.Since() == null)) Reopen(); } if (store.Text("brain") == "app") Agent.Redial(); return ok; }
   internal async void Reopen() { var ok = await Task.Run(() => Claude.Restart(Browse)); if (!ok) { Card.Asked(""); Card.Answer(AppBrain.Shut); } options?.Fresh(); }
 }

@@ -46,7 +46,9 @@ extension Checks {
     // tools by lane
     let main = Tools.list().compactMap { $0["name"] as? String }
     let help = Tools.list("w1").compactMap { $0["name"] as? String }
-    ok(main.contains("act") && main.contains("delegate") && main.contains("page"), "main tools: \(main.joined(separator: ","))")
+    ok(
+      main.contains("act") && main.contains("delegate") && main.contains("page") == Config.shared.inside, "main tools: \(main.joined(separator: ","))"
+    )
     ok(
       !help.contains("act") && !help.contains("look") && !help.contains("delegate") && !help.contains("release") && help.contains("shell"),
       "helper tools: \(help.joined(separator: ","))")
@@ -198,32 +200,6 @@ extension Checks {
       (8, 200, false, false, "https://x.co/app", "https://x.co/app", false),
     ] {
       ok(Paging.asks(["n": n, "len": len, "pw": pw, "asks": words, "at": at], for: to) == w, "\(w ? "a login" : "not a login"): \(at) for \(to)")
-    }
-    // pages of its own that nobody works in: asleep after a little while, put away after ten minutes
-    let now = Date()
-    let ages = Chrome.Ages()
-    func own(_ k: String, _ old: Double, hidden: Bool = true, lit: Bool = true, busy: Bool = false, refused: Double? = nil) -> Chrome.Own {
-      Chrome.Own(
-        key: k, id: String(k.split(separator: " ").last!), hidden: hidden, lit: lit, busy: busy, used: now.addingTimeInterval(-old),
-        refused: refused.map { now.addingTimeInterval(-$0) })
-    }
-    func rule(_ a: [Chrome.Own]) -> String {
-      let r = Chrome.idle(a, now, ages)
-      return r.dim.sorted().joined(separator: ",") + " | " + r.shut.joined(separator: ",")
-    }
-    for (what, all, w) in [
-      ("many names", (1...8).map { own("main p\($0)", 5000 - Double($0) * 100) }, "p1,p2,p3,p4,p5,p6,p7,p8 | p1,p2,p3,p4,p5,p6,p7"),
-      ("the last one stays", [own("main a", 9999, lit: false)], " | "),
-      ("in use, or just now", [own("main a", 900, busy: true), own("main b", 20), own("main c", 0)], " | "),
-      ("asleep, not yet old", [own("main a", 40), own("main b", 1)], "a | "), ("a helper's page", [own("w1 a", 5000), own("main b", 1)], "a | "),
-      ("a tab they can see", [own("main a", 5000, hidden: false), own("main opened-c", 4000), own("main b", 1)], "a,opened-c | "),
-      (
-        "one that had to stay", [own("main a", 5000, lit: false, refused: 60), own("main c", 5000, lit: false, refused: 700), own("main b", 1)],
-        " | c"
-      ),
-    ] {
-      let r = rule(all)
-      ok(r == w, "pages of its own, \(what): \(r)")
     }
     let page = Tools.list("w1").first { $0["name"] as? String == "page" }
     ok(page == nil || "\(page!["inputSchema"] ?? "")".contains("profile"), "a page in the browser profile he names")
