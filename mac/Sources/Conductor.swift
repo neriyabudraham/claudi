@@ -7,6 +7,7 @@ final class Conductor: ObservableObject {
   static func note(_ s: String) { DispatchQueue.main.async { if live, shared.busy { shared.progress(s) } } }
   let ears = Ears(), mouth = Mouth()
   var stage: Stage?
+  static let waits: Set<String> = ["מתחבר…", Local.waits]  // not a trouble: soon
   @Published private(set) var trouble: String? = "מתחבר…"
   @Published private(set) var hearing: String?
   @Published private(set) var hoarse: String?  // why the natural voice does not answer
@@ -196,7 +197,9 @@ final class Conductor: ObservableObject {
     if busy, !late, Tools.running == 0, now.timeIntervalSince(sign) > 9 {
       late = true
       log("no sign of Claude for 9 s")
-      show(brain?.packing == true ? "רגע, מסדר לעצמי את כל מה שעשינו. עוד מעט ממשיך." : "רגע, קלוד מתעכב…", 60)
+      show(
+        brain?.packing == true
+          ? "רגע, מסדר לעצמי את כל מה שעשינו. עוד מעט ממשיך." : Config.shared.brain == .local ? "רגע, המודל במחשב עוד חושב…" : "רגע, קלוד מתעכב…", 60)
     }
     if !awake {
       if !text.isEmpty, ears.quietFor > 1.4 || text.count > 300, now.timeIntervalSince(changed) > 0.8 || text.count > 300 {
@@ -335,7 +338,7 @@ final class Conductor: ObservableObject {
     alive(false)
     nudges = 0
     Hands.shared.arm()
-    if let t = trouble, brain == nil || t != "מתחבר…" && t != told, !busy { show(t, 6) }
+    if let t = trouble, brain == nil || !Self.waits.contains(t) && t != told, !busy { show(t, 6) }
     told = ""
     let kept = Prompt.kept()
     let new = kept == knows ? "" : "[what the user asked to keep has changed. From now on this is all of it:\n\(kept.isEmpty ? "nothing" : kept)]\n"
@@ -360,6 +363,10 @@ final class Conductor: ObservableObject {
     DispatchQueue.global(qos: .userInitiated).async {
       let c = Hands.shared.context()
       DispatchQueue.main.async {
+        if self.brain?.bare == true {
+          self.brain?.say(s)
+          return
+        }
         self.brain?.say(
           "\(new)\(tools)\(rule)\(did)\(steering ? "[said while you are working]\n" : "")\(cut ? "[the user talked over your last answer and did not hear all of it; if it still matters, fold it into this answer]\n" : "")\(s)\n\n[\(c). \(crew.isEmpty ? "" : crew + ". ")\(how)]"
         )
@@ -490,7 +497,7 @@ final class Conductor: ObservableObject {
     }
     if alone, !here, !last.isEmpty { news.append(last) }
     alone = false  // it went on without them, and they were not here to see how it ended
-    if let t = trouble, t != "מתחבר…" {
+    if let t = trouble, !Self.waits.contains(t) {
       told = t
       say(t, 8, aloud: !t.contains("\u{2066}"))
     }  // no answer: the reason, never silence
@@ -579,6 +586,7 @@ final class Conductor: ObservableObject {
   func wake(call: Bool) {
     if awake { return }
     awake = true
+    brain?.near()
     released = false
     first = true
     active = Date()
@@ -681,7 +689,7 @@ final class Conductor: ObservableObject {
     if !text.isEmpty { return .listening }
     if acting { return .acting }
     if busy { return .thinking }
-    return trouble != nil && trouble != "מתחבר…" ? .trouble : .listening
+    return trouble != nil && !Self.waits.contains(trouble!) ? .trouble : .listening
   }
   private func refresh() {
     stage?.mood(mood)

@@ -22,6 +22,8 @@ public sealed class Runs(string home) {
   /// <summary>A command that went on by itself has ended: what to tell Claude.</summary>
   public event Action<string>? Finished;
   public event Action? Changed;
+  /// <summary>What to say of a command that went on by itself, where nobody can be told that it ended. {0} = its number.</summary>
+  public string? Later;
   public List<string> Going { get { lock (all) return all.Where(x => x.Alone && !x.End.Task.IsCompleted).Select(x => x.Title).ToList(); } }
 
   // The command travels in the environment: no quoting, no temporary file, any alphabet.
@@ -49,7 +51,7 @@ public sealed class Runs(string home) {
     }
     r.Alone = true; _ = r.End.Task.ContinueWith(_ => { Changed?.Invoke(); if (!r.Stopped) Finished?.Invoke($"[The background command {r.N} «{r.Title}» has ended. {Tell(r, 5000)}\nGo on from here: finish what it was for, and tell the user what came of it.]"); }, TaskScheduler.Default);
     Changed?.Invoke();
-    return $"running in the background as run {r.N}. " + (patience == null ? "You will be told when it ends: do not wait for it and do not ask about it." : "The user's agent is told when it ends, not you: say in your answer that it is still running.") + (r.Read() is { Length: > 0 } s ? "\nSo far:\n" + Fit(s, 2000) : "");
+    return $"running in the background as run {r.N}. " + (Later != null ? string.Format(Later, r.N) : patience == null ? "You will be told when it ends: do not wait for it and do not ask about it." : "The user's agent is told when it ends, not you: say in your answer that it is still running.") + (r.Read() is { Length: > 0 } s ? "\nSo far:\n" + Fit(s, 2000) : "");
   }
   public string About(int n, bool end) {
     One? r; lock (all) r = all.FirstOrDefault(x => x.N == n); if (r == null) return $"ERROR: there is no run {n}";

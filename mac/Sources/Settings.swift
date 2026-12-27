@@ -109,13 +109,18 @@ struct SettingsView: View {
         Text(verbatim: about).font(.title3).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       }.multilineTextAlignment(.center)
       if step == 1 { claude } else if step == 2 { rights } else { AccountCard(page: $page) }
-      if step == 1, c.brain == .cli, !other { Button("חיבור אחר: מפתח API, או קלוד קוד בשרת") { other = true }.buttonStyle(.link).font(.callout) }
+      if step == 1, c.brain == .cli, !other {
+        Button("חיבור אחר: חשבון Claude חינמי, מודל במחשב, מפתח API או שרת") { other = true }.buttonStyle(.link).font(.callout)
+      }
     }.frame(maxWidth: .infinity)
   }
-  private var headline: String { step == 1 ? "מחברים את קלוד" : step == 2 ? "מרשים לקלודי לעבוד" : "אותו קלודי בכל מק" }
+  private var headline: String {
+    step == 1 ? (c.brain == .local ? "מחברים מודל" : "מחברים את קלוד") : step == 2 ? "מרשים לקלודי לעבוד" : "אותו קלודי בכל מק"
+  }
   private var about: String {
     switch step {
-    case 1: "קלודי הוא הקול והידיים. מי שחושב הוא קלוד, עם החשבון שלך."
+    case 1:
+      c.brain == .local ? "קלודי הוא הקול והידיים. מי שחושב הוא מודל שרץ במחשב שלך." : "קלודי הוא הקול והידיים. מי שחושב הוא קלוד, עם החשבון שלך."
     case 2: "כל הרשאה ניתנת בהגדרות של המק, ואפשר לבטל אותה שם בכל רגע."
     default: "זה לא חובה, ואפשר לעשות את זה גם אחר כך."
     }
@@ -228,13 +233,15 @@ struct SettingsView: View {
     }
   }
   private var claude: some View {
-    Card(title: "החיבור לקלוד") {
+    Card(title: "מי חושב") {
       if step == 0 || other || c.brain != .cli {
         Picker("חיבור", selection: $c.brain) { ForEach(BrainKind.allCases.filter { $0 != .bridge || own }) { Text($0.title).tag($0) } }.onChange(
           of: c.brain
-        ) { _, b in if b == .cli || b == .bridge { k.connect() } }
+        ) { _, b in if [.cli, .bridge, .local, .app].contains(b) { k.connect() } }
       }
       if c.brain == .cli { CliView(refused: k.trouble?.hasPrefix(Why.signedOut) == true) }
+      if c.brain == .app { ClaudeAppView() }
+      if c.brain == .local { LocalView() }
       if c.brain == .ssh {
         TextField("משתמש@שרת", text: $c.sshTarget).environment(\.layoutDirection, .leftToRight)
         Hint("קלוד קוד שמותקן ומחובר בשרת שלך. הכניסה לשרת היא במפתח שכבר מוגדר במק הזה.")
@@ -257,10 +264,19 @@ struct SettingsView: View {
           }.buttonStyle(.borderedProminent).tint(Color.coral)
           Text(verbatim: k.trouble ?? "מחובר").foregroundStyle(.secondary)
         }
-      } else if let t = k.trouble, c.brain == .bridge || cli.stand == .ready {
+      } else if c.brain == .local {
+        if k.trouble == Local.waits {
+          HStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+            Text("טוענים את המודל לזיכרון")
+          }
+        } else if let t = k.trouble, Local.shared.stand == .ready, !Conductor.waits.contains(t) {
+          mend(t)
+        }
+      } else if let t = k.trouble, c.brain == .bridge || c.brain == .cli && cli.stand == .ready {
         mend(t)
       }
-      if step == 0 { deeper }
+      if step == 0, c.brain != .app { deeper }
     }
   }
   /// The way out that fits the reason.
@@ -277,16 +293,18 @@ struct SettingsView: View {
     }
   }
   private var deeper: some View {
-    DisclosureGroup("מודל ועומק חשיבה") {
+    DisclosureGroup(c.brain == .local ? "עומק חשיבה" : "מודל ועומק חשיבה") {
       VStack(alignment: .leading, spacing: 11) {
-        Picker("מודל", selection: $c.model) {
-          Text("Opus 5.6").tag("claude-opus-5-6")
-          Text("Sonnet 5.6").tag("claude-sonnet-5-6")
-          Text("Haiku 5.5").tag("claude-haiku-5-5")
-        }
-        Picker("מודל לעוזרים ברקע", selection: $c.helper) {
-          Text("Opus 5.6").tag("claude-opus-5-6")
-          Text("Sonnet 5.6").tag("claude-sonnet-5-6")
+        if c.brain != .local {
+          Picker("מודל", selection: $c.model) {
+            Text("Opus 5.6").tag("claude-opus-5-6")
+            Text("Sonnet 5.6").tag("claude-sonnet-5-6")
+            Text("Haiku 5.5").tag("claude-haiku-5-5")
+          }
+          Picker("מודל לעוזרים ברקע", selection: $c.helper) {
+            Text("Opus 5.6").tag("claude-opus-5-6")
+            Text("Sonnet 5.6").tag("claude-sonnet-5-6")
+          }
         }
         Picker("עומק חשיבה", selection: $c.effort) {
           Text("מהיר").tag("low")

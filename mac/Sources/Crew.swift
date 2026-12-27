@@ -11,6 +11,8 @@ struct Seat {  // whose conversation it is: the one who talks to the user, or a 
   func brain(_ ev: BrainEvents) -> Brain {
     switch Config.shared.brain {
     case .api: return ApiBrain(ev, self)
+    case .local: return LocalBrain(ev, self)
+    case .app: return AppBrain(ev)
     case .cli: return CodeBrain(ev, self) { ProcessPipe(self) }
     case .ssh: return CodeBrain(ev, self) { ProcessPipe(self, ssh: Config.shared.sshTarget) }
     case .bridge: return CodeBrain(ev, self) { BridgePipe(self) }
@@ -31,7 +33,7 @@ final class Crew: ObservableObject {  // everything here runs on the main thread
 
   private static let l = NSLock()
   private static var off: Set<String> = [], said: [String: [String]] = [:]
-  static func halted(_ lane: String) -> Bool { lane == "main" ? Hands.shared.stopped : l.withLock { off.contains(lane) } }
+  static func halted(_ lane: String) -> Bool { Tools.front(lane) ? Hands.shared.stopped : l.withLock { off.contains(lane) } }
   static func words(_ lane: String) -> [String] { l.withLock { said[lane] ?? [] } }  // what the user said when they handed the task over: their consent, if any
   var active: Bool { !jobs.isEmpty }
   var note: String {
@@ -75,7 +77,7 @@ final class Crew: ObservableObject {  // everything here runs on the main thread
       + " Stay free for the user."
   }
   func ready() {  // one helper sits waiting, so that the next task starts at once
-    guard Config.shared.brain != .api, let n = (1...Self.most).first(where: { n in !jobs.contains { $0.id == n } }),
+    guard ![.api, .local, .app].contains(Config.shared.brain), let n = (1...Self.most).first(where: { n in !jobs.contains { $0.id == n } }),
       !desks.keys.contains(where: { n in !jobs.contains { $0.id == n } })
     else { return }
     _ = desk(n)

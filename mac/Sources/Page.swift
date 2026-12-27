@@ -46,7 +46,7 @@ extension Act {
           "\(i + 1). "
           + (try await p.step(x) { k in  // this one never runs ahead of the whole call
             guard await self.whole() else { throw Stopped() }
-            if !(await Gate.allowed(
+            if !(await Gate.permitted(
               k, "\(tab) \(Gate.text(x))", confirmed: self.l.withLock { self.yes }, asked: self.l.withLock { self.args["asked"] as? String ?? "" },
               lane: self.lane))
             {
@@ -61,8 +61,8 @@ extension Act {
         break
       } catch let e as Held {
         done.append(
-          lane == "main"
-            ? "\(i + 1). " + (await Gate.ask(e.word, "this step "))
+          Tools.front(lane)
+            ? "\(i + 1). " + (await Gate.no(e.word, "this step ", lane))
             : "\(i + 1). NOT DONE: \(e.word) needs the user's own yes, which a helper cannot get. Finish the rest and say in your answer what is waiting for him"
         )
         failed = true
@@ -123,7 +123,7 @@ final class Paging {
     try check()
     try await c.open()
     front = name.lowercased() == "front"
-    let main = lane == "main"
+    let main = Tools.front(lane)
     if front {
       if !main { throw Oops("a helper has no page in front: give your tab a name of its own and start with a goto step") }
       tab = try await c.front()
@@ -708,7 +708,7 @@ final class Paging {
       if again != nil {
         o.append("(it had been put away after a while without use, and was opened again at its address: check that it is where you left it)")
       }
-      if lane == "main", let w = c.left(but: tab.id) { o.append(w) }
+      if Tools.front(lane), let w = c.left(but: tab.id) { o.append(w) }
       o.append(s?["text"] as? String ?? "")
       if a["inside"] as? Bool == true {
         o += ["--- behind the scenes ---", try await js("C.back()", timeout: 12) as? String ?? ""]

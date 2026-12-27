@@ -3,7 +3,7 @@ import Foundation
 import Security
 
 enum BrainKind: String, CaseIterable, Identifiable {
-  case bridge, cli, ssh, api
+  case cli, app, local, api, ssh, bridge
   var id: String { rawValue }
   var title: String {
     switch self {
@@ -11,6 +11,8 @@ enum BrainKind: String, CaseIterable, Identifiable {
     case .cli: "קלוד קוד במחשב הזה"
     case .ssh: "קלוד בשרת דרך SSH"
     case .api: "מפתח API של Anthropic"
+    case .app: "האפליקציה של קלוד, גם בחשבון חינמי"
+    case .local: "מודל מקומי במחשב, בלי תשלום"
     }
   }
 }
@@ -26,6 +28,8 @@ final class Config: ObservableObject {
 
   @Published var brain: BrainKind { didSet { d.set(brain.rawValue, forKey: "brain") } }
   @Published var model: String { didSet { d.set(model, forKey: "model") } }
+  @Published var localURL: String { didSet { d.set(localURL, forKey: "localURL") } }  // empty: this computer
+  @Published var localModel: String { didSet { d.set(localModel, forKey: "localModel") } }  // server|model, empty: Claudi chooses
   @Published var effort: String { didSet { d.set(effort, forKey: "effort") } }
   @Published var voice: String {
     didSet {
@@ -59,12 +63,14 @@ final class Config: ObservableObject {
   private init() {
     d.register(defaults: [
       "brain": "cli", "model": "claude-opus-5-6", "effort": "low", "voice": "off", "speed": 1.12, "linger": 7.0, "size": 132.0, "userName": "",
-      "sshTarget": "", "askBeforeRisky": true, "captions": true, "history": false, "helper": "claude-opus-5-6", "remote": false, "port": 47970,
-      "pack": 150_000,
+      "sshTarget": "", "localURL": "", "localModel": "", "askBeforeRisky": true, "captions": true, "history": false, "helper": "claude-opus-5-6",
+      "remote": false, "port": 47970, "pack": 150_000,
     ])
     brain = BrainKind(rawValue: d.string(forKey: "brain") ?? "") ?? .cli
     model = d.string(forKey: "model")!
     effort = d.string(forKey: "effort")!
+    localURL = d.string(forKey: "localURL")!
+    localModel = d.string(forKey: "localModel")!
     voice = d.string(forKey: "voice")!
     speed = d.double(forKey: "speed")
     linger = d.double(forKey: "linger")

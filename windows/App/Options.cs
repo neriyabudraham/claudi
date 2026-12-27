@@ -32,7 +32,7 @@ public sealed partial class Stage {
       at = stage; Title = "קלודי, הגדרות"; FlowDirection = FlowDirection.RightToLeft; Background = Look.Floor; Foreground = Look.Ink; FontFamily = Look.Font(at.store.Folder); FontSize = 15.5; UseLayoutRounding = true;
       var room = SystemParameters.WorkArea; Width = Math.Min(580, room.Width - 20); Height = Math.Min(760, room.Height - 30); MinWidth = 340; MinHeight = 320; WindowStartupLocation = WindowStartupLocation.CenterScreen;
       using (var s = typeof(Stage).Assembly.GetManifestResourceStream("claudi.ico")) if (s != null) Icon = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-      into = page; Mouse(); if (at.Sound.Can) Voices(); Kit(); Services(); Lines(true); Lines(false); Past(); Mine(); Account(); Program(); Foot();
+      into = page; Thinks(); Account(); Mouse(); if (at.Sound.Can) Voices(); Kit(); Services(); Lines(true); Lines(false); Past(); Mine(); Program(); Foot();
       Content = view = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
       SourceInitialized += (_, _) => { var h = new WindowInteropHelper(this).Handle; Win.Dark(h); Win.Mine = [at.Ball.Handle, at.Card.Handle, h]; };
       // While Claudi works on the screen this window is not in its way.
@@ -41,7 +41,7 @@ public sealed partial class Stage {
       PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; if (view.Content == tools) Turn(false); else Close(); } }; Fresh();
     }
     public void Up() { if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); }
-    internal void Fresh() { foreach (var f in fresh) f(); }
+    internal void Fresh() { foreach (var f in fresh.ToArray()) f(); }
 
     // ---- the parts
     static TextBlock Words(string s, double size, Brush color, double under = 0, bool bold = false) => new() { Text = s, FontSize = size, Foreground = color, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, under), FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal };
@@ -102,7 +102,7 @@ public sealed partial class Stage {
 
     // ---- Claude
     void Account() {
-      var b = Block("חשבון Claude"); var state = Words("", 15.5, Look.Ink); b.Children.Add(state); Button go = null!; go = Look.Button("", false, () => { at.Open(); if (Brain.Installed() == null) at.Install(); else at.SignIn(); asked = default; }); b.Children.Add(Row(go));
+      var b = account = Block("חשבון Claude"); var state = Words("", 15.5, Look.Ink); b.Children.Add(state); Button go = null!; go = Look.Button("", false, () => { at.Open(); if (Brain.Installed() == null) at.Install(); else at.SignIn(); asked = default; }); b.Children.Add(Row(go));
       fresh.Add(() => {
         var here = Brain.Installed() != null; Put(state, !here ? "Claude Code עוד לא מותקן. דרכו קלודי מתחבר לחשבון." : inside == null ? "בודק…" : inside == true ? "מחובר." : "לא מחובר."); var word = !here ? "להתקין את Claude Code" : inside == true ? "להחליף חשבון" : "להיכנס לחשבון Claude";
         if (go.Content as string != word) go.Content = word; go.IsEnabled = !at.setting;

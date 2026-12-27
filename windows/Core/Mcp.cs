@@ -19,6 +19,8 @@ public sealed class Mcp : IDisposable {
   readonly Func<string, J, Task<Reply>> call; readonly Func<IEnumerable<object>> list;
   public int Port { get; }
   public string Key { get; } = Secret();
+  /// <summary>What a client is told when it connects, and a word that one did.</summary>
+  public string Guide = ""; public event Action? Came;
   public static string Secret() { var b = new byte[32]; using var r = RandomNumberGenerator.Create(); r.GetBytes(b); return string.Concat(b.Select(x => x.ToString("x2"))); }
 
   public Mcp(Func<IEnumerable<object>> list, Func<string, J, Task<Reply>> call) {
@@ -62,7 +64,8 @@ public sealed class Mcp : IDisposable {
     object? r;
     switch (j["method"].Text) {
       case "initialize":
-        r = new Dictionary<string, object?> { ["protocolVersion"] = j["params"]["protocolVersion"].TextOrNull ?? "2025-06-18", ["capabilities"] = new Dictionary<string, object?> { ["tools"] = new Dictionary<string, object?>() }, ["serverInfo"] = new Dictionary<string, object?> { ["name"] = "claudi", ["version"] = About.Version } }; break;
+        r = new Dictionary<string, object?> { ["protocolVersion"] = j["params"]["protocolVersion"].TextOrNull ?? "2025-06-18", ["capabilities"] = new Dictionary<string, object?> { ["tools"] = new Dictionary<string, object?>() }, ["serverInfo"] = new Dictionary<string, object?> { ["name"] = "claudi", ["version"] = About.Version } };
+        if (Guide.Length > 0) ((Dictionary<string, object?>)r)["instructions"] = Guide; Came?.Invoke(); break;
       case "ping": r = new Dictionary<string, object?>(); break;
       case "tools/list": r = new Dictionary<string, object?> { ["tools"] = list() }; break;
       case "tools/call": {

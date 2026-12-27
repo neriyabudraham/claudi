@@ -83,7 +83,7 @@ enum Know {
   static func remember(_ a: [String: Any], lane: String, spoke: String) -> String {
     let site = (a["site"] as? String ?? "").trimmingCharacters(in: .whitespaces)
     if site.isEmpty {
-      return lane == "main"
+      return Tools.front(lane)
         ? Shared.shared.keep(a, spoke: spoke) : "not saved: a helper keeps only what it learned about a site. Say the rest in your answer"
     }
     let f = Shared.tidy(a["fact"] as? String ?? "", 400)

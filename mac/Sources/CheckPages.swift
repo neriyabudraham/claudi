@@ -145,15 +145,18 @@ extension Checks {
       ("asked", [["do": "click", "text": "Question"]], "question"), ("window", [["do": "click", "text": "Window"]], "window"),
       ("ticked", [["do": "check", "text": "Agree"]], "not saved"), ("guarded", [["do": "click", "text": "Guard"]], "not saved"),
     ]
+    var said = ""  // each is told once, in whichever answer comes first after it was left
     for (n, s, _) in steps {
       let r = await work(n, [go(n)] + s)
+      said += r
       if r.contains("FAILED") { ok(false, "\(n): \(r.prefix(300))") }
     }
     let sent = await work("sent", [go("sent"), ["do": "fill", "text": "Note", "value": "this one was sent"], ["do": "click", "text": "Store it"]])
+    said += sent
     ok(sent.contains("done"), "sent from the page")
     async let long = work("long", [go("long"), ["do": "wait", "seconds": 14]])
     try? await Task.sleep(for: .seconds(1))
-    _ = await work("last", [go("last")])
+    said += await work("last", [go("last")])
     let gone = await until(12) { await !open().contains("sent") }
     ok(gone, "what was sent goes")
     ok(await open().contains("long"), "a page in the middle of work stays")
@@ -171,8 +174,9 @@ extension Checks {
       let s = names["main \(n)"].flatMap { why[$0] } ?? "-"
       ok(s.contains(w), "why \(n) stays: \(s)")
     }
-    let told = await work("last", [])
-    ok((l + told).contains("something unfinished") && (l + told).contains("\"typed\""), "Claude is told of them")
+    said += l
+    said += await work("last", [])
+    ok(said.contains("something unfinished") && said.contains("\"typed\""), "Claude is told of them")
     let kept = await work("typed", [])
     ok(kept.contains("not sent yet"), "the text is still there")
     let guarded = await work("guarded", [])

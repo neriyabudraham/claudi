@@ -53,8 +53,8 @@ enum Use {
     case .wrong(let w): return ToolOut(text: w, isError: true)
     case .go(let j): job = j
     }
-    if from == 0, let g = gate(job.risk), !(await Gate.allowed(g, job.what, confirmed: yes, asked: asked, lane: lane)) {
-      return ToolOut(text: lane == "main" ? await Gate.ask(g.word, "") : Gate.helper(g.word), isError: true)
+    if from == 0, let g = gate(job.risk), !(await Gate.permitted(g, job.what, confirmed: yes, asked: asked, lane: lane)) {
+      return ToolOut(text: await Gate.no(g.word, "", lane), isError: true)
     }
     func go(_ confirmed: Bool) async -> LinkOut? {
       await Calls.shared.wait(job.link.name, lane) { await Links.shared.run(job, from: from, confirmed: confirmed) }
@@ -62,10 +62,9 @@ enum Use {
     var out = await go(false)
     if let q = out?.ask {  // the service itself wants to be sure, and says what exactly it is about to do
       let g = Gate.kinds.first { $0.word == q.word } ?? Gate(word: q.word, asked: "(?!)")
-      guard await Gate.allowed(g, job.name + " " + q.what, confirmed: yes, asked: asked, lane: lane) else {
+      guard await Gate.permitted(g, job.name + " " + q.what, confirmed: yes, asked: asked, lane: lane) else {
         return ToolOut(
-          text: (lane == "main" ? await Gate.ask(g.word, "") : Gate.helper(g.word)) + ". This is exactly what will happen, tell it to them: "
-            + Links.short(q.what, 900), isError: true)
+          text: (await Gate.no(g.word, "", lane)) + ". This is exactly what will happen, tell it to them: " + Links.short(q.what, 900), isError: true)
       }
       out = await go(true)
     }

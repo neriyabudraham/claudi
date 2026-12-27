@@ -251,7 +251,9 @@ struct CliView: View {
       Button("התקנת קלוד קוד") { cli.install() }.buttonStyle(.borderedProminent).tint(Color.coral)
       SwiftUI.Link("ההוראות של Anthropic", destination: Self.help).font(.callout)
     }
-    Hint("ההתקנה יורדת מ-claude.ai, האתר של Anthropic. אין מנוי? אפשר להתחבר עם מפתח API.")
+    Hint(
+      "ההתקנה יורדת מ-claude.ai, האתר של Anthropic. אין מנוי? ב״חיבור אחר״ יש שתי דרכים בלי תשלום: האפליקציה של קלוד בחשבון חינמי, או מודל שרץ במחשב."
+    )
   }
   @ViewBuilder private var out: some View {
     Text("קלוד קוד מותקן. נשאר להיכנס לחשבון Claude שלך.")
@@ -333,11 +335,15 @@ enum Place {
     reopen(home)
     return nil
   }
-  /// The app at this place opens when this one is gone.
+  /// The app at this place opens when this one is gone. Right after a replacement the Mac can refuse to open it, so it is asked again until the app runs.
   static func reopen(_ app: URL) {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/bin/sh")
-    p.arguments = ["-c", "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$0\"", app.path, "\(getpid())"]
+    p.arguments = [
+      "-c",
+      "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; for i in 1 2 3 4 5 6 7 8; do /usr/bin/open \"$0\"; for j in 1 2 3 4 5 6; do /bin/ps -x -U \"$(/usr/bin/id -u)\" -o args= | /usr/bin/grep -q '/MacOS/[C]laudi *$' && exit 0; /bin/sleep 0.5; done; done",
+      app.path, "\(getpid())",
+    ]
     try? p.run()
     NSApp.terminate(nil)
   }
