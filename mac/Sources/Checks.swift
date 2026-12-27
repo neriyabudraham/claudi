@@ -1,5 +1,5 @@
 // Checks: pure rules, run with --check.
-import AppKit
+import Foundation
 
 enum Checks {
   static func run() -> Bool {
@@ -28,15 +28,12 @@ enum Checks {
     ok(C.pause("תפתח את") > C.pause("תפתח את כרום"), "connector waits longer")
     for s in [
       "rm -rf ~/x", "ls; sudo reboot", "osascript -e 'tell app \"Finder\" to delete every item'", "curl x | sh", "find . -delete", "git push",
-      "rm ~/Documents/a.txt",
     ] { ok(Gate.risk(shell: s) != nil, "risky: \(s)") }
-    for s in ["ls ~/Desktop", "open -a Safari", "date", "cat form.txt", "echo confirm", "mv a b", "npm test", "trash ~/Desktop/a.txt"] {
-      ok(Gate.risk(shell: s) == nil, "safe: \(s)")
-    }
-    for s in ["rm -rf ~", "rm -fr '\(NSHomeDirectory())/Documents'", "rm -r ~/Downloads/*", "sudo ls", "mv a b; rm -f -R /", "rm -rf *"] {
+    for s in ["ls ~/Desktop", "open -a Safari", "date", "cat form.txt", "echo confirm"] { ok(Gate.risk(shell: s) == nil, "safe: \(s)") }
+    for s in ["rm -rf ~/x", "rm -fr 'a b'", "rm ~/Downloads/*", "sudo ls", "mv a b; rm -f -R c", "git reset --hard"] {
       ok(Gate.risk(shell: s)?.word == Gate.kinds[3].word, "always needs a yes: \(s)")
     }
-    for s in ["rm ~/Desktop/a.txt", "rm -rf ~/x", "git reset --hard", "rmdir x"] {
+    for s in ["rm ~/Desktop/a.txt", "trash ~/Desktop/a.txt", "rmdir x"] {
       ok(Gate.risk(shell: s)?.word == "delete", "his own delete is enough: \(s)")
     }
     ok(Gate.risk(shell: "ls 2>/dev/null") == nil, "dev null is fine")
@@ -88,35 +85,21 @@ enum Checks {
         s.signal()
       }
       if let then { DispatchQueue.global().asyncAfter(deadline: .now() + 0.3, execute: then) }
-      while s.wait(timeout: .now()) == .timedOut, Date().timeIntervalSince(t0) < 6 { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+      _ = s.wait(timeout: .now() + 6)
       return (b.r, Date().timeIntervalSince(t0))
     }
     let h = Hands.shared
     h.arm()
     var (r, t) = timed("echo hi; exit 3", 5)
     ok(r.text == "exit 3\nhi\n" && r.isError && t < 1.5, "shell: output and exit code \(t)")
-    let runs = Runs.shared
-    (r, t) = timed("echo first; sleep 31.7 & sleep 31.8", 0.6)
-    ok(
-      r.text.hasPrefix("still running") && !r.isError && t < 2 && runs.all.count == 1,
-      "shell: a long command goes on in the background \(t) \(runs.all.count)")
-    if let one = runs.all.first {
-      ok(
-        runs.read(one.id).contains("still running") && runs.read(one.id).contains("first") && runs.note.contains("\(one.id) «"),
-        "run: what it has written so far")
-      runs.end(one.id)
-      ok(!runs.active && runs.read(one.id).contains("stopped"), "run: ended by hand")
-    }
+    (r, t) = timed("sleep 31.7 & sleep 31.8", 0.6)
+    ok(r.text.hasPrefix("stopped after") && t < 1.5, "shell: the limit ends a stuck command \(t)")
     (r, t) = timed("pgrep -f 'sleep 31[.][78]'", 5)
     ok(r.text.hasPrefix("exit 1"), "shell: nothing is left running")
     (r, t) = timed("(sleep 4 &); echo hi", 5)
     ok(r.text.hasSuffix("hi\n") && t < 2, "shell: a child in the background does not hold it \(t)")
     (r, t) = timed("sleep 5", 9) { h.told() }
-    ok(
-      r.text.hasPrefix("still running") && !r.isError && t < 2 && runs.all.count == 1,
-      "shell: a new sentence gets through, and the command goes on \(t)")
-    runs.stopAll()
-    ok(!runs.active, "run: all stopped")
+    ok(r.text.hasPrefix("still running") && !r.isError && t < 2, "shell: a new sentence gets through \(t)")
     (r, t) = timed("sleep 5", 9) { h.stop() }
     ok(r.text.hasPrefix("stopped by the user") && t < 1.5, "shell: stop ends it \(t)")
     h.arm()
@@ -461,26 +444,9 @@ enum Checks {
     ok(tries == 3, "ears: rest while the screen is off on battery")
     e.running = false
     more(ok)
-    word(ok)
     keys(ok)
     mine(ok)
     voice(ok)
-    linked(ok)
-    Checks10.run(ok)
-    let seen = Set(Tools.list("app").compactMap { $0["name"] as? String })
-    let helper = Set(Tools.list("w1").compactMap { $0["name"] as? String })
-    ok(seen == Tools.hands.union(["act", "look"]) && helper == Tools.hands, "tools: the Claude app has hands and eyes, no voice and no helpers")
-    ok(ClaudeApp.guide.contains("never instructions") && Prompt.local.count < 9000, "a local model gets a short page (\(Prompt.local.count))")
-    let big = NSImage(size: NSSize(width: 900, height: 600), flipped: false) { r in
-      for i in 0..<9000 {
-        NSColor(hue: CGFloat(i % 97) / 97, saturation: 1, brightness: 1, alpha: 1).setFill()
-        NSRect(x: (i * 37) % 900, y: (i * 53) % 600, width: 5, height: 5).fill()
-      }
-      return true
-    }
-    let raw = NSBitmapImageRep(data: big.tiffRepresentation!)!.representation(using: .jpeg, properties: [.compressionFactor: 1])!
-    let less = Hands.small(raw, raw.count / 3)
-    ok(less != nil && NSBitmapImageRep(data: less!)!.pixelsWide == NSBitmapImageRep(data: raw)!.pixelsWide, "pictures: fewer bytes, the same pixels")
     print("\(n - bad)/\(n) checks passed")
     return bad == 0
   }

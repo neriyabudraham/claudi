@@ -4,24 +4,17 @@ import Network
 
 enum Tools {
   // Which tools a conversation sees. The hint lets Claude Code run the calls of one answer at the same time; what must not overlap waits its turn in Act.floor.
-  static let hands: Set<String> = ["page", "shell", "find_page", "remember", "use", "tools"]  // a helper's: nothing that needs the mouse or the voice
-  /// The conversations that sit at the screen: his own, and the one in the Claude app.
-  static func front(_ lane: String) -> Bool { lane == "main" || lane == "app" }
-  static func may(_ lane: String, _ name: String) -> Bool {
-    lane == "main" || hands.contains(name) || lane == "app" && ["act", "look"].contains(name)
-  }
+  static let hands: Set<String> = ["page", "shell", "find_page", "remember"]  // a helper's: nothing that needs the mouse or the voice
   static func list(_ lane: String = "main") -> [[String: Any]] {
     all.filter {
       let n = $0["name"] as? String ?? ""
-      return may(lane, n)
+      return (lane == "main" || hands.contains(n)) && (n != "page" || Config.shared.inside)
     }.map {
       var t = $0
-      t["annotations"] = ["readOnlyHint": lane != "app" || ["look", "find_page", "tools"].contains($0["name"] as? String ?? "")]
+      t["annotations"] = ["readOnlyHint": true]
       return t
-    }  // the Claude app is told the truth: it asks the person by it
+    }
   }
-  static let askedFor =
-    "only for a step that sends, publishes, pays, deletes for good or changes a live system, when the user asked for it in an earlier sentence: that sentence, copied exactly"
   static let all: [[String: Any]] = [
     [
       "name": "act",
@@ -48,7 +41,6 @@ enum Tools {
             ] as [String: Any],
           ] as [String: Any],
           "image": ["type": "boolean", "description": "also return a picture of the resulting screen"], "confirmed": ["type": "boolean"],
-          "asked": ["type": "string", "description": Tools.askedFor] as [String: Any],
         ] as [String: Any], "required": ["steps"],
       ] as [String: Any],
     ],
@@ -60,14 +52,9 @@ enum Tools {
     [
       "name": "shell",
       "description":
-        "Run a zsh command on the Mac: files, settings, checks, builds, tests, downloads, scripts. What takes longer than 45 s goes on by itself in the background and you are told the moment it ends; when you know in advance that it is long, background=true with a short Hebrew title, and you are free at once. run = the number of one in the background: what it has written so far; with stop=true it is ended. Not for web pages (use page or act), or controlling another app by script (tell application): macOS holds that with a permission window, so use act.",
+        "Run a zsh command on the Mac (45 s limit): files, system settings. Not for web pages (use page or act), long-running programs, or controlling another app by script (tell application): macOS holds that with a permission window, so use act.",
       "inputSchema": [
-        "type": "object",
-        "properties": [
-          "command": ["type": "string"], "background": ["type": "boolean"],
-          "title": ["type": "string", "description": "2-4 Hebrew words the user sees while it runs"] as [String: Any], "run": ["type": "integer"],
-          "stop": ["type": "boolean"], "confirmed": ["type": "boolean"], "asked": ["type": "string", "description": Tools.askedFor] as [String: Any],
-        ] as [String: Any],
+        "type": "object", "properties": ["command": ["type": "string"], "confirmed": ["type": "boolean"]] as [String: Any], "required": ["command"],
       ] as [String: Any],
     ],
     [
@@ -95,7 +82,7 @@ enum Tools {
     [
       "name": "page",
       "description":
-        "Work inside the pages of the user's Chrome without the mouse, in milliseconds: the whole page as data, clicks, typing, several pages at once, and what the eye does not see. Write tab first: \"front\" = the page in front of the user; words from the title or address = another open tab, which stays in the background; a new short name = a tab of your own in the background, begun with goto (several names at once = several pages at once), kept by its name from one answer to the next, and put away by itself after a while without use. Without steps it only reads. Steps run in order, each waits by itself for its target and lets the page settle, and the result is the page afterwards; so write the whole flow in one call. Targets: id from a result, or text (the words on the button, field or link; several wordings with |), selector when nothing else fits; in = words of the part of the page to look in. Steps by do: goto {url, profile?}: a tab of your own opens by itself in the browser profile where the user is signed in to that site; profile = words of another one's name, only when he means that account; back; reload; click {target}; fill {target, value, enter?}; select {target, value}; check {target, on}; press {key}; scroll {to: top|bottom|up|down|words}; wait {text, seconds?} only for something slow; api {url, method?, body?, pick?, max?} reads a data request of this site directly, pick = an expression over the answer d; upload {target, files: [full paths]}; dialog {accept, value?}; show (bring the tab to the front); close (your own tab). Besides steps: find (words, with |), whole, inside (hidden and disabled controls and why, limits, addresses no menu leads to, data requests, errors), js (an expression that only reads the page), image, confirmed.",
+        "Work inside the pages of the user's Chrome without the mouse, in milliseconds: the whole page as data, clicks, typing, several pages at once, and what the eye does not see. Write tab first: \"front\" = the page in front of the user; words from the title or address = another open tab, which stays in the background; a new short name = a tab of your own in the background, begun with goto (several names at once = several pages at once), closed for you at the end. Without steps it only reads. Steps run in order, each waits by itself for its target and lets the page settle, and the result is the page afterwards; so write the whole flow in one call. Targets: id from a result, or text (the words on the button, field or link; several wordings with |), selector when nothing else fits; in = words of the part of the page to look in. Steps by do: goto {url, profile?}: a tab of your own opens by itself in the browser profile where the user is signed in to that site; profile = words of another one's name, only when he means that account; back; reload; click {target}; fill {target, value, enter?}; select {target, value}; check {target, on}; press {key}; scroll {to: top|bottom|up|down|words}; wait {text, seconds?} only for something slow; api {url, method?, body?, pick?, max?} reads a data request of this site directly, pick = an expression over the answer d; upload {target, files: [full paths]}; dialog {accept, value?}; show (bring the tab to the front); close (your own tab). Besides steps: find (words, with |), whole, inside (hidden and disabled controls and why, limits, addresses no menu leads to, data requests, errors), js (an expression that only reads the page), image, confirmed.",
       "inputSchema": [
         "type": "object",
         "properties": [
@@ -121,7 +108,6 @@ enum Tools {
           ] as [String: Any],
           "find": ["type": "string"], "whole": ["type": "boolean"], "inside": ["type": "boolean"], "js": ["type": "string"],
           "image": ["type": "boolean"], "confirmed": ["type": "boolean"],
-          "asked": ["type": "string", "description": Tools.askedFor] as [String: Any],
         ] as [String: Any], "required": ["tab"],
       ] as [String: Any],
     ],
@@ -138,25 +124,6 @@ enum Tools {
       ] as [String: Any],
     ],
     [
-      "name": "use",
-      "description":
-        "Do one thing in one of the user's connected services, directly and without the screen. tool = \"<service>.<tool>\" as listed under Connected tools, args = its arguments. A long answer comes in parts: the same call with from=<the number it names> gives the next one.",
-      "inputSchema": [
-        "type": "object",
-        "properties": [
-          "tool": ["type": "string"], "args": ["type": "object", "additionalProperties": true] as [String: Any], "from": ["type": "integer"],
-          "confirmed": ["type": "boolean"], "asked": ["type": "string", "description": Tools.askedFor] as [String: Any],
-        ] as [String: Any], "required": ["tool"],
-      ] as [String: Any],
-    ],
-    [
-      "name": "tools",
-      "description":
-        "Look up the tools of the connected services: find = a few English words, or the full name of one for its whole description. settings=true opens the place where the user connects a service.",
-      "inputSchema": ["type": "object", "properties": ["find": ["type": "string"], "settings": ["type": "boolean"]] as [String: Any]]
-        as [String: Any],
-    ],
-    [
       "name": "release", "description": "Let the user go: stop listening until called by name again.",
       "inputSchema": ["type": "object", "properties": [String: Any]()] as [String: Any],
     ],
@@ -170,25 +137,9 @@ enum Tools {
     l.withLock { n[lane, default: 0] += d }
     if lane == "main" { DispatchQueue.main.async { if Conductor.live { Conductor.shared.alive() } } }
   }
-  /// Before a tool of the Claude app: nothing while a window waits for their yes, nothing right after they stopped it, and the whole list of the screen every time.
-  private static func guest(_ name: String) async -> ToolOut? {
-    let h = Hands.shared
-    if Consent.open {
-      return ToolOut(
-        text: "NOT DONE: a window on this Mac is waiting for the user's answer about another step. Wait for that one first", isError: true)
-    }
-    if h.stopped {
-      if h.sinceStop < 15 { return ToolOut(text: "The user stopped you. Do nothing more until told.", isError: true) }
-      await MainActor.run { if !Conductor.shared.busy { h.arm() } }
-    }
-    h.screen.forget()
-    return nil
-  }
   static func call(_ name: String, _ a: [String: Any], id: String? = nil, lane: String = "main") async -> ToolOut {
     let t0 = Date()
-    let kinds =
-      ((a["steps"] as? [[String: Any]]) ?? []).map { ($0["do"] as? String) ?? "?" }.joined(separator: ",")
-      + (name == "use" ? ((a["tool"] as? String) ?? "").prefix(60).filter { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) } : "")
+    let kinds = ((a["steps"] as? [[String: Any]]) ?? []).map { ($0["do"] as? String) ?? "?" }.joined(separator: ",")
     let who = lane == "main" ? name : lane + " " + name
     log("tool \(who) \(kinds) …")
     mark(1, lane)
@@ -196,9 +147,9 @@ enum Tools {
       mark(-1, lane)
       log("tool \(who) \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
     }
-    if lane == "app", let no = await guest(name) { return no }
-    defer { if lane == "app" { Hands.shared.screen.forget() } }
-    if !may(lane, name) { return ToolOut(text: "not a helper's tool. Yours: \(hands.sorted().joined(separator: ", "))", isError: true) }
+    if lane != "main", !hands.contains(name) {
+      return ToolOut(text: "not a helper's tool. Yours: \(hands.sorted().joined(separator: ", "))", isError: true)
+    }
     let h = Hands.shared
     let yes = (a["confirmed"] as? Bool) == true
     switch name {
@@ -207,24 +158,19 @@ enum Tools {
       await Act.floor.wait(t)
       defer { Act.floor.give() }
       return await h.look(image: (a["image"] as? Bool) == true)
-    case "act": return await Act.call(id, a, lane: lane)
+    case "act": return await Act.call(id, a)
     case "page": return await Act.call(id, a, "page", lane: lane)
-    case "delegate": return await MainActor.run { Crew.shared.asked(a, said: Conductor.shared.consent) }
+    case "delegate": return await MainActor.run { Crew.shared.asked(a, said: Conductor.shared.saidThisTurn) }
     case "shell":
       let c = (a["command"] as? String) ?? ""
-      let asked = (a["asked"] as? String) ?? ""
-      if let n = a["run"] as? Int {
-        return await MainActor.run {
-          if (a["stop"] as? Bool) == true { Runs.shared.end(n) }
-          return ToolOut(text: Runs.shared.read(n))
-        }
-      }
-      if c.isEmpty { return ToolOut(text: "nothing to run: `command` is empty", isError: true) }
       if let k = Gate.risk(shell: c),
-        !(await Gate.permitted(k, c.split(whereSeparator: \.isWhitespace).joined(separator: " "), confirmed: yes, asked: asked, lane: lane))
+        !(await Gate.allowed(k, c.split(whereSeparator: \.isWhitespace).joined(separator: " "), confirmed: yes, lane: lane))
       {
         return ToolOut(
-          text: (await Gate.no(k.word, "", lane)) + (k == .delete ? ". Moving to the Trash (`trash <path>`) needs no yes" : ""), isError: true)
+          text: lane == "main"
+            ? await Gate.ask(k.word, "")
+            : "NOT DONE: \(k.word) needs the user's own yes, which a helper cannot get. Finish the rest and say in your answer what is waiting for him",
+          isError: true)
       }
       if !yes || lane != "main", let app = h.unapproved(c) {
         return ToolOut(
@@ -232,9 +178,7 @@ enum Tools {
             "not run: he has not yet allowed Claudi to control \(app) by script, and macOS would hold this with a permission window. Do it on the screen (look, act) or in the site that is already open, without asking. Only when a script is clearly the better way, tell him in one sentence that a window will ask him once, and when he agrees call again with confirmed=true",
           isError: true)
       }
-      let r = await h.shell(
-        c, limit: (a["background"] as? Bool) == true ? 1.5 : lane == "main" ? 45 : lane == "app" ? 60 : 170, title: (a["title"] as? String) ?? "",
-        lane: lane)
+      let r = await h.shell(c, limit: lane == "main" ? 45 : 170, lane: lane)
       if !r.isError { h.worked(c) }
       return r
     case "remember":
@@ -242,8 +186,6 @@ enum Tools {
       let r = Know.remember(a, lane: lane, spoke: spoke)
       if lane == "main" { await MainActor.run { Conductor.shared.knows = Prompt.kept() } }
       return ToolOut(text: r)  // this change it knows of
-    case "use": return await Use.call(a, lane: lane)
-    case "tools": return await Use.tools(lane == "main" ? a : a.filter { $0.key == "find" })
     case "find_page": return ToolOut(text: Know.find((a["words"] as? String) ?? ""))
     case "voice":
       return await MainActor.run {
@@ -261,51 +203,86 @@ enum Tools {
   }
 }
 
-final class Server {
-  /// The page a sign-in ends on, in their browser.
-  static func back(_ fine: Bool) -> String {
-    let t = fine ? "החיבור הגיע לקלודי" : "הקישור הזה כבר לא בתוקף"
-    let s =
-      fine
-      ? "אפשר לסגור את הלשונית ולחזור להגדרות של קלודי. שם כתוב אם הכול הצליח." : "אפשר לסגור את הלשונית, ולהתחיל את החיבור שוב מההגדרות של קלודי."
-    return
-      "<!doctype html><html lang=\"he\" dir=\"rtl\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>\(t)</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fff6f0;color:#291a17;font:18px/1.6 -apple-system,sans-serif}main{max-width:26em;padding:2em;text-align:center}h1{font-size:1.5em;margin:0 0 .4em}p{margin:0}</style><main><h1>\(t)</h1><p>\(s)</p></main></html>"
+// Gate: irreversible actions need their own words. Enforced here, not only in the prompt.
+struct Gate {
+  let word: String, asked: String
+  static let kinds = [
+    Gate(word: "send", asked: "שלח|לשלוח|תגיב|תענה|פרסם|תעלה|send|post"), Gate(word: "delete", asked: "מחק|למחוק|תרוקן|תסיר|הסר|תזרוק|delete|remove"),
+    Gate(word: "pay", asked: "שלם|לשלם|קנה|תקנ|תזמין|לקנות|להזמין|buy|pay"), Gate(word: "wide or system change", asked: "(?!)"),
+  ]  // the last one always waits for a spoken yes
+  static func risk(step s: [String: Any], label: String) -> Gate? {
+    guard ["click", "double_click"].contains(s["do"] as? String ?? "") else { return nil }
+    let l = label.lowercased().trimmingCharacters(in: .whitespaces)
+    if l.isEmpty || l.count > 45 { return nil }
+    func m(_ p: String) -> Bool { l.range(of: p, options: .regularExpression) != nil }
+    if m("^(send|post|publish|tweet|reply all|שלח|שליחה|שלחי|פרסם|פרסום|שיתוף עכשיו)( |$)") { return kinds[0] }
+    if m("^(delete|remove|erase|empty trash|discard|מחק|מחיקה|הסר|הסרה|רוקן)( |$)") { return kinds[1] }
+    if m("^(buy|pay|purchase|place order|checkout|subscribe|confirm payment|קנה|קנייה|שלם|תשלום|לתשלום|בצע הזמנה|אישור תשלום)( |$)") {
+      return kinds[2]
+    }
+    return nil
   }
+  static func risk(words s: String) -> Gate? {  // a question the site asks before it does something
+    func m(_ p: String) -> Bool { s.range(of: p, options: [.regularExpression, .caseInsensitive]) != nil }
+    if m("delete|remove|erase|discard|מחק|מחיק|להסיר|הסר|לצמיתות") { return kinds[1] }
+    if m("\\b(pay|charge|purchase)|לשלם|תשלום|לחייב|חיוב|רכישה") { return kinds[2] }
+    if m("\\b(send|publish|post)\\b|לשלוח|שליחה|לפרסם") { return kinds[0] }
+    return m("\\bcancel\\b|לבטל|ביטול") ? kinds[1] : nil
+  }
+  static func risk(shell c: String) -> Gate? {
+    if c.range(
+      of:
+        #"(^|[\s;&|(`'"/])(sudo|dd|mkfs\S*|diskutil|shutdown|reboot|launchctl|chown|srm|security|crontab|git\s+push|git\s+reset)(\s|$)|(^|[\s;&|(`'"/])rm\s+(-\S+\s+)*(-\w*[rR]|--recursive)|(^|[\s;&|(`'"/])(rm|mv|trash)\s[^;&|]*(\*|\s["']?(~|/|\$HOME)/?["']?(\s|$))|-delete\b|>\s*/dev/(?!null)|\|\s*(sh|bash|zsh)\b|empty\s+(the\s+)?trash|delete\s+every"#,
+      options: [.regularExpression, .caseInsensitive]) != nil
+    {
+      return kinds[3]
+    }
+    return c.range(
+      of:
+        #"(^|[\s;&|(`'"/])(rm|rmdir|sudo|dd|mkfs\S*|diskutil|shutdown|reboot|killall|launchctl|chown|srm|trash|mv|git\s+push|git\s+reset|crontab|defaults\s+delete|security|ssh|scp)(\s|$)|-delete\b|>\s*/dev/(?!null)|\|\s*(sh|bash|zsh)\b|empty\s+(the\s+)?trash|delete\s+(every|file|folder)|keystroke"#,
+      options: [.regularExpression, .caseInsensitive]) != nil ? kinds[1] : nil
+  }
+  static func askedFor(_ g: Gate, in s: String) -> Bool {  // "delete it" is consent, "don't delete it" is not
+    s.range(of: "(^|\\s)(אל|לא|בלי|don't|do not|without)\\s+(\\S+\\s+)?\\S*(\(g.asked))", options: [.regularExpression, .caseInsensitive]) == nil
+      && s.range(of: g.asked, options: [.regularExpression, .caseInsensitive]) != nil
+  }
+  static func yes(_ s: String) -> Bool {  // their own "yes", and no "no" or "wait" next to it
+    s.range(of: "(^|\\s)(כן|אוקיי|אוקי|בטח|מאשר|מאשרת|אישור|יאללה|סבבה|תעשה|קדימה|yes|ok)", options: .regularExpression) != nil
+      && s.range(of: "(^|\\s)(לא|אל|רגע|עצור)(\\s|$)", options: .regularExpression) == nil
+  }
+  @MainActor static func ask(_ word: String, _ what: String) -> String {
+    Conductor.shared.keyed
+      ? "NOT DONE: \(word) needs the user's own yes. This request came with a key, and a key cannot approve: say that it waits for him, at the Mac or on his own page of Claudi"
+      : "CONFIRM needed for \(word): ask the user, then retry \(what)with confirmed=true"
+  }
+  static func text(_ s: [String: Any]) -> String { s.keys.sorted().map { "\($0)=\(s[$0]!)" }.joined(separator: " ") }
+  // A yes belongs to what waited for it: the very same action goes through at once, another wording of it only when Claude says that this is the one they approved. It is good for one action, for a quarter of an hour.
+  static func answered(_ what: String, confirmed: Bool, said: String, at: Date?, held: (what: String, at: Date)?) -> Bool {
+    guard let held, let at, at > held.at, at.timeIntervalSince(held.at) < 900, yes(said) else { return false }
+    return confirmed || !what.isEmpty && what == held.what
+  }
+  @MainActor static func allowed(_ g: Gate, _ what: String = "", confirmed: Bool, lane: String = "main") -> Bool {
+    let c = Conductor.shared
+    if !Config.shared.askBeforeRisky { return true }
+    if lane != "main" { return g.word != kinds[3].word && askedFor(g, in: Crew.words(lane)) }  // nobody can say yes to a helper: only what they asked for in so many words
+    if askedFor(g, in: c.saidThisTurn) { return true }
+    if answered(what, confirmed: confirmed, said: c.lastSaid, at: c.lastSaidAt, held: c.held) {
+      c.held = nil
+      return true
+    }
+    c.held = (what, Date())
+    return false
+  }
+}
+
+final class Server {
   static let shared = Server()
   private var l: NWListener?
   private let q = DispatchQueue(label: "server", attributes: .concurrent)
   private(set) var bridge: NWConnection?
   private let lock = NSLock()
   var onBridge: (() -> Void)?
-  private var spares: [Spare] = [], lent: NWConnection?
-  private func lend(_ c: NWConnection) {  // a server that lends its Claude may also lend tools of its own: MCP, a line at a time
-    let w = LineWire(out: { d in c.send(content: d, completion: .contentProcessed { _ in }) }, shut: { c.cancel() })
-    let old = lock.withLock { () -> NWConnection? in
-      defer { lent = c }
-      return lent
-    }
-    old?.cancel()
-    listen(c, w)
-    log("server tools attached")
-    Links.shared.line(w, id: "my", name: "המערכות שלי")
-  }
-  private func listen(_ c: NWConnection, _ w: LineWire) {
-    c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 18) { d, _, end, err in
-      if let d { w.hear(d) }
-      if !end, err == nil {
-        self.listen(c, w)
-        return
-      }
-      w.ended()
-      c.cancel()
-      let mine = self.lock.withLock { () -> Bool in
-        guard self.lent === c else { return false }
-        self.lent = nil
-        return true
-      }
-      if mine { Links.shared.line(nil, id: "my", name: "") }
-    }
-  }
+  private var spares: [Spare] = []
   func spare() -> Spare? {
     lock.withLock {
       spares.removeAll { $0.gone }
@@ -357,10 +334,6 @@ final class Server {
           self.lock.withLock { self.spares.append(Spare(c)) }
           return
         }
-        if hello.last == "tools" {
-          self.lend(c)
-          return
-        }
         self.lock.withLock {
           self.bridge?.cancel()
           self.bridge = c
@@ -385,20 +358,11 @@ final class Server {
       }
       let body = Data(b[h.upperBound...].prefix(len))
       let rest = Data(b[h.upperBound...].dropFirst(len))
-      func reply(_ code: String, _ o: String = "", _ type: String = "application/json") {
-        let r = "HTTP/1.1 \(code)\r\nContent-Type: \(type)\r\nContent-Length: \(o.utf8.count)\r\n\r\n\(o)"
+      func reply(_ code: String, _ o: String = "") {
+        let r = "HTTP/1.1 \(code)\r\nContent-Type: application/json\r\nContent-Length: \(o.utf8.count)\r\n\r\n\(o)"
         c.send(content: Data(r.utf8), completion: .contentProcessed { _ in self.read(c, rest) })
       }
       let path = head[0].split(separator: " ").dropFirst().first.map(String.init) ?? ""
-      if path.hasPrefix("/linked?"), head[0].hasPrefix("GET "), f["origin"] == nil {  // the browser comes back from the sign-in of a service; only one that Claudi has just opened is listened to
-        let q = URLComponents(string: path)?.queryItems ?? []
-        let fine = path.count < 8000 && Links.shared.arrived(Dictionary(q.map { ($0.name, $0.value ?? "") }) { a, _ in a })
-        reply(
-          fine ? "200 OK" : "400 Bad Request", Self.back(fine),
-          "text/html; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'"
-        )
-        return
-      }
       if path.hasPrefix("/api/") {
         guard f["origin"] == nil, !Config.secret("remote").isEmpty, self.same(f["authorization"] ?? "", "Bearer " + Config.secret("remote")) else {
           reply("401 Unauthorized", json(["error": "token"]))
@@ -442,19 +406,13 @@ final class Server {
             "protocolVersion": pr["protocolVersion"] ?? "2025-06-18", "capabilities": ["tools": [String: Any]()],
             "serverInfo": ["name": "claudi-mac", "version": "1.0"],
           ]
-          if lane == "app" {
-            res["instructions"] = ClaudeApp.guide
-            await MainActor.run { ClaudeApp.shared.came() }
-          }
         case "tools/list": res = ["tools": Tools.list(lane)]
         case "tools/call":
           let t = await Tools.call(
             pr["name"] as? String ?? "", pr["arguments"] as? [String: Any] ?? [:],
             id: (pr["_meta"] as? [String: Any])?["claudecode/toolUseId"] as? String, lane: lane)
           var k: [[String: Any]] = [["type": "text", "text": t.text]]
-          if let i = lane == "app" ? t.jpeg.flatMap({ Hands.small($0, 650_000) }) : t.jpeg {
-            k.append(["type": "image", "data": i.base64EncodedString(), "mimeType": "image/jpeg"])
-          }
+          if let i = t.jpeg { k.append(["type": "image", "data": i.base64EncodedString(), "mimeType": "image/jpeg"]) }
           res = ["content": k, "isError": t.isError]
         case "ping": break
         default:
@@ -507,11 +465,7 @@ final class BridgePipe: LinePipe {  // the Claude process lives on the server; t
     pump(b)
   }
   private func start() {
-    send(
-      json([
-        "claudi": "start", "lane": seat.lane, "lanes": Crew.most, "model": seat.model, "effort": seat.effort, "system": seat.system,
-        "tools": seat.helper ? 0 : 1,
-      ]))
+    send(json(["claudi": "start", "lane": seat.lane, "lanes": Crew.most, "model": seat.model, "effort": seat.effort, "system": seat.system]))
   }
   private func take(_ left: Double) {
     if dead { return }

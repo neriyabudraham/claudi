@@ -59,5 +59,34 @@ static partial class Tests {
     }
     files.Remove("small"); var gone = New("gone"); Is((await gone.P.Get(_ => { }))?.Contains("נעצרה") == true && gone.L.Asked == 5, "no such file: five tries and a sentence, " + gone.L.Asked);
     Is(await new Parts(Path.Combine(home, "down-none"), null, new Line(files)).Get(_ => { }) is { } none && none.Contains("לא עובדת"), "a computer without an engine");
+
+    // the installer of the Claude app: only from where Anthropic keeps it
+    const string b = "https://downloads.claude.ai/releases/win32/x64/20.3155.1/Claude-0a1b2c";
+    Is(Bring.Pick(b + ".msix", "x64") == b + ".exe" && Bring.Pick(b + ".exe", "x64") == b + ".exe", "the installer lies beside the package");
+    foreach (var no in new[] { null, "", "/releases/win32/x64/1.2/Claude-0a.msix", b + ".msix?x=1", b + ".msix#x", b + ".zip", b + ".msix%0a", b.Replace("https:", "http:") + ".msix", b.Replace("claude.ai", "claude.ai.evil.com") + ".msix", b.Replace("https://", "https://a" + "@") + ".msix", b.Replace("claude.ai/", "claude.ai:8443/") + ".msix", b.Replace("x64", "arm64") + ".msix", b.Replace("20.3155.1", "..") + ".msix", b.Replace("20.3155.1", "1.2/../../evil") + ".msix", b.Replace("Claude-", "Other-") + ".msix" }) Is(Bring.Pick(no, "x64") == null, "not an address of the installer: " + no);
+    var way = new Way(big, b + ".msix"); var at = Path.Combine(home, "down-claude"); Directory.CreateDirectory(at); File.WriteAllText(Path.Combine(at, "Claude-old.exe"), "old"); Bring Get() => new(at, way) { Free = () => way.Room };
+    way.Break = 2; double got = 0; var file = await Get().Get("x64", v => got = v, default); Is(File.ReadAllBytes(file).SequenceEqual(big) && got == 1 && Path.GetFileName(file) == "Claude-0a1b2c.exe" && Directory.GetFiles(at).Length == 1 && way.From.Any(x => x > 0), "the installer comes whole over a broken line, and the old one is gone: " + string.Join(" ", way.From));
+    way.From.Clear(); Is(await Get().Get("x64", _ => { }, default) == file && way.From.Count == 0, "one that is here is not fetched again");
+    File.Delete(file); using (var stop = new CancellationTokenSource()) { try { await Get().Get("x64", v => { if (v > .3) stop.Cancel(); }, stop.Token); Is(false, "it did not stop"); } catch (OperationCanceledException) { Is(!File.Exists(file) && File.Exists(file + ".part"), "stopped, and what came is kept"); } }
+    way.From.Clear(); await Get().Get("x64", _ => { }, default); Is(way.From.Single() > 0 && File.ReadAllBytes(file).SequenceEqual(big), "and it goes on from there"); File.Delete(file);
+    way.Room = 1000; try { await Get().Get("x64", _ => { }, default); Is(false, "no room and it went on"); } catch (Bring.NoRoom) { Is(!File.Exists(file), "no room"); } way.Room = long.MaxValue;
+    using (File.Open(Path.Combine(at, "held.exe"), FileMode.Create, FileAccess.Write, FileShare.None)) if (Path.DirectorySeparatorChar == '\\') Is(!Bring.Clear(at) && Directory.Exists(at), "a file that is still held"); // only Windows holds a file like that
+    Is(Bring.Clear(at) && !Directory.Exists(at) && Bring.Clear(at), "nothing is left, and that is fine twice"); Directory.CreateDirectory(at);
+    way.To = "https://evil.com/Claude-0a.msix"; way.From.Clear(); try { await Get().Get("x64", _ => { }, default); Is(false, "another place was asked"); } catch (HttpRequestException) { Is(way.From.Count == 0 && !way.Hosts.Contains("evil.com"), "another place is never asked"); }
+  }
+  /// <summary>The page that answers with an address, and the file at it.</summary>
+  sealed class Way(byte[] all, string to) : HttpMessageHandler {
+    public string To = to; public int Break; public long Room = long.MaxValue; public readonly List<long> From = []; public readonly HashSet<string> Hosts = [];
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken stop) {
+      Hosts.Add(r.RequestUri!.Host); if (r.RequestUri.Host == "claude.ai") { var m = new HttpResponseMessage(HttpStatusCode.TemporaryRedirect); m.Headers.Location = new(To); return Task.FromResult(m); }
+      if (r.Method == HttpMethod.Head) { var m = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([]) }; m.Content.Headers.ContentLength = all.Length; return Task.FromResult(m); }
+      var from = (int)(r.Headers.Range?.Ranges.First().From ?? 0); From.Add(from); var cut = Break > 0; if (cut) Break--;
+      return Task.FromResult(new HttpResponseMessage(from > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK) { Content = new StreamContent(new Piece(all, from, cut ? from + 20_000 : all.Length)) });
+    }
+    sealed class Piece(byte[] all, int from, int until) : MemoryStream(all, from, all.Length - from, false) {
+      public override int Read(byte[] b, int o, int n) { if (from + Position >= until && until < all.Length) throw new IOException("broken"); return base.Read(b, o, Math.Min(n, 4000)); }
+      public override Task<int> ReadAsync(byte[] b, int o, int n, CancellationToken stop) { if (stop.IsCancellationRequested) return Task.FromCanceled<int>(stop); try { return Task.FromResult(Read(b, o, n)); } catch (IOException e) { return Task.FromException<int>(e); } }
+      public override ValueTask<int> ReadAsync(Memory<byte> m, CancellationToken stop = default) { if (stop.IsCancellationRequested) return ValueTask.FromCanceled<int>(stop); var b = new byte[Math.Min(m.Length, 4000)]; try { var n = Read(b, 0, b.Length); b.AsMemory(0, n).CopyTo(m); return new(n); } catch (IOException e) { return ValueTask.FromException<int>(e); } }
+    }
   }
 }

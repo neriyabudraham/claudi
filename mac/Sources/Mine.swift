@@ -184,7 +184,7 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
 }
 
 // MARK: Pieces of the window
-enum Page { case home, rules, notes, turns, machines, tools }
+enum Page { case home, rules, notes, turns, machines }
 extension Color { static let coral = Color(red: 0.70, green: 0.29, blue: 0.18) }
 
 extension View {
@@ -275,24 +275,23 @@ struct AccountCard: View {
     if let t = a.trouble ?? s.trouble { Text(verbatim: t).foregroundStyle(Color.coral).fixedSize(horizontal: false, vertical: true) }
     HStack(spacing: 14) {
       Hint("לא נשמרים שם הקלטות, צילומי מסך או מפתחות.")
-      SwiftUI.Link("מה נשמר ואיך", destination: Account.page("/privacy")).font(.callout)
+      Link("מה נשמר ואיך", destination: Account.page("/privacy")).font(.callout)
     }
   }
   private var state: String { s.trouble ?? (s.busy || s.waiting > 0 ? "שומר…" : "הכול מסונכרן") }
-  private var again: Bool { a.going || Config.unreadable.contains("claudi") }  // the key was saved by a copy of Claudi with another signature
   @ViewBuilder private var joined: some View {
     HStack {
       Text(verbatim: s.owner.isEmpty ? "מחובר" : "\u{2066}" + s.owner + "\u{2069}").textSelection(.enabled)
       Spacer()
       if s.trouble == nil { Text(state).foregroundStyle(.secondary) }
     }
-    if again { More(a: a) } else if let t = a.trouble ?? s.trouble { Hint(t) }
+    if let t = a.trouble ?? s.trouble { Hint(t) }
     Toggle("לשמור גם את ההיסטוריה בחשבון", isOn: Binding(get: { s.history }, set: { s.share($0) }))
     if !s.history { Hint("שיחות חדשות נשמרות רק במחשב הזה. מה שכבר בחשבון נשאר שם עד שמוחקים אותו.") }
     Way(title: "מכשירים", note: count(s.machines.count, "רק המחשב הזה", "מחוברים")) { page = .machines }
     HStack(spacing: 14) {
       Button("ניתוק המחשב הזה") { asking = true }
-      SwiftUI.Link("הורדת הכול או מחיקת החשבון", destination: Account.page("/")).font(.callout)
+      Link("הורדת הכול או מחיקת החשבון", destination: Account.page("/")).font(.callout)
     }
     if asking {
       Sure(
@@ -301,25 +300,6 @@ struct AccountCard: View {
           asking = false
           Task { await a.leave() }
         }, no: { asking = false })
-    }
-  }
-}
-private struct More: View {
-  @ObservedObject var a: Account
-  var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text("צריך להיכנס שוב לחשבון, פעם אחת. המק לא נתן לקלודי לקרוא את מפתח הכניסה הקודם. מה שנשמר במחשב ובחשבון נשאר.").fixedSize(
-        horizontal: false, vertical: true)
-      if a.going {
-        HStack(spacing: 10) {
-          ProgressView().controlSize(.small)
-          Text("ממשיכים בדפדפן")
-          Button("ביטול") { a.giveUp() }
-        }
-      } else {
-        Button("כניסה עם Google") { a.enter() }.buttonStyle(.borderedProminent).tint(.coral)
-      }
-      if let t = a.trouble { Text(verbatim: t).foregroundStyle(Color.coral).fixedSize(horizontal: false, vertical: true) }
     }
   }
 }
@@ -347,7 +327,6 @@ struct PageView: View {
     case .notes: "זיכרון"
     case .turns: "היסטוריה"
     case .machines: "מכשירים"
-    case .tools: "כלים"
     case .home: ""
     }
   }
@@ -367,7 +346,6 @@ struct PageView: View {
       case .notes: LinesPage(what: .notes)
       case .turns: TurnsPage()
       case .machines: MachinesPage()
-      case .tools: ToolsPage()
       case .home: EmptyView()
       }
     }.frame(maxWidth: .infinity, alignment: .leading)
