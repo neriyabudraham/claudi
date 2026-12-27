@@ -16,12 +16,6 @@ final class Conductor: ObservableObject {
   private(set) var busy = false, acting = false, released = false
   private(set) var saidThisTurn = "", own = "", lastSaid = "", lastSaidAt: Date?
   var held: (what: String, at: Date)?
-  // What they have asked for, sentence by sentence: this is what the gate (Gate.swift) goes by.
-  private(set) var turn: [String] = [], replied: String?  // since they turned to him; and what he had asked them, when this is their answer
-  private var question: (text: String, at: Date)?, spoken: [(text: String, at: Date)] = [], used = false, followed = false, alone = false
-  func lately() -> [String] { spoken.filter { $0.at.timeIntervalSinceNow > -1800 }.map(\.text) }
-  var consent: [String] { (turn.last.map(Gate.yes) == true ? replied.map { [$0] } ?? [] : []) + turn }
-  var away: Bool { afar }
   private var text = "", changed = Date.distantPast, active = Date.distantPast, hushed = Date.distantPast, reply = "", timer: Timer?, t0 = Date(),
     first = true, mute = false
   private var piece = "", fresh = true, readUntil = Date.distantPast, talkAt = Date.distantPast, talking = false  // the bubble: what it holds, until when it stays, when text last arrived
@@ -114,8 +108,6 @@ final class Conductor: ObservableObject {
     brain = b
     trouble = "מתחבר…"
     knows = Prompt.kept()
-    linked = Links.shared.card()
-    mice = Pointer.now
     b.open()
   }
 
@@ -151,7 +143,7 @@ final class Conductor: ObservableObject {
     let q = known(s)
     let hush = q?.name.hasPrefix("his voice is off") == true
     if hush, mouth.speaking { mouth.hush() }  // "תשתוק" works while the word is still being said
-    if Self.isStop(s), !hush, busy || mouth.speaking || Crew.shared.active || Runs.shared.active {
+    if Self.isStop(s), !hush, busy || mouth.speaking || Crew.shared.active {
       if Config.shared.quiet || !Self.half.contains(Quick.norm(s)) {
         stop()
         return
@@ -208,7 +200,7 @@ final class Conductor: ObservableObject {
     if !text.isEmpty {
       let still = now.timeIntervalSince(changed)
       let p = Self.pause(text)
-      if busy || Crew.shared.active || Runs.shared.active, still >= 0.4, Self.half.contains(Quick.norm(text)) {
+      if busy || Crew.shared.active, still >= 0.4, Self.half.contains(Quick.norm(text)) {
         stop()
         return
       }
@@ -254,7 +246,6 @@ final class Conductor: ObservableObject {
   // Instant commands (Quick.swift). What was done goes along with the next sentence, so Claude is never surprised by the screen.
   private static let half: Set<String> = ["תפסיק", "די", "מספיק"]
   private var seen: (String, Bool, Quick?) = ("", false, nil), aside: [String] = []
-  private var linked = ""  // and the connected tools
   var knows = ""  // the instructions and the memory as Claude last saw them
   private func known(_ s: String) -> Quick? {
     if seen.0 != s || seen.1 != Config.shared.quiet { seen = (s, Config.shared.quiet, Quick.match(s)) }
@@ -300,36 +291,19 @@ final class Conductor: ObservableObject {
   private func fade(_ shown: String) {
     DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { if self.text.isEmpty, self.stage?.me.text == shown { self.stage?.me.text = "" } }
   }
-  private func begin(_ said: [String]) {
-    turn = said
-    saidThisTurn = said.joined(separator: " ")
-    own = ""
-    replied = nil
-    reply = ""
-    piece = ""
-    fresh = true
-    used = false
-    followed = false
-  }
   private func ask(_ s: String) {
-    if busy {
-      replied = nil
-    } else {
-      begin([])
-      replied = keyed ? nil : question.flatMap { $0.at.timeIntervalSinceNow > -900 ? $0.text : nil }
+    if !busy {
+      saidThisTurn = ""
+      own = ""
+      reply = ""
+      piece = ""
+      fresh = true
       stage?.him.text = ""
     }
-    question = nil
-    alone = false
-    followed = false
     Diary.shared.add("you", s)
     if !afar { Shared.shared.said(s, more: busy) }
     saidThisTurn += " " + s
-    turn.append(s)
-    if !keyed {
-      own += " " + s
-      spoken = spoken.suffix(14) + [(s, Date())]
-    }
+    if !keyed { own += " " + s }
     released = false
     t0 = Date()
     alive(false)
@@ -340,11 +314,6 @@ final class Conductor: ObservableObject {
     let kept = Prompt.kept()
     let new = kept == knows ? "" : "[what the user asked to keep has changed. From now on this is all of it:\n\(kept.isEmpty ? "nothing" : kept)]\n"
     knows = kept
-    let card = Links.shared.card()
-    let tools = card == linked ? "" : "[the connected tools have changed. Now they are:\n\(card.isEmpty ? "none" : card)]\n"
-    linked = card
-    let rule = Pointer.now == mice ? "" : "[the user changed the setting of the mouse. From now on: \(Pointer.now.rule)]\n"
-    mice = Pointer.now
     let steering = busy
     let cut = overlap
     let did = aside.isEmpty ? "" : "[done for the user since your last message, without you: \(aside.joined(separator: "; "))]\n"
@@ -352,7 +321,7 @@ final class Conductor: ObservableObject {
     aside = []
     busy = true
     refresh()
-    let crew = [Crew.shared.note, Runs.shared.note].filter { !$0.isEmpty }.joined(separator: ". ")
+    let crew = Crew.shared.note
     let how =
       afar
       ? "He wrote this from his phone and does not see the Mac\(Remote.locked ? ", which is locked: the mouse and the screen are out of reach" : ""). Work in the background (page, shell, helpers) and touch the screen only when he asks for something on it; write the answer itself, whole, because the text is all he gets"
@@ -361,7 +330,7 @@ final class Conductor: ObservableObject {
       let c = Hands.shared.context()
       DispatchQueue.main.async {
         self.brain?.say(
-          "\(new)\(tools)\(rule)\(did)\(steering ? "[said while you are working]\n" : "")\(cut ? "[the user talked over your last answer and did not hear all of it; if it still matters, fold it into this answer]\n" : "")\(s)\n\n[\(c). \(crew.isEmpty ? "" : crew + ". ")\(how)]"
+          "\(new)\(did)\(steering ? "[said while you are working]\n" : "")\(cut ? "[the user talked over your last answer and did not hear all of it; if it still matters, fold it into this answer]\n" : "")\(s)\n\n[\(c). \(crew.isEmpty ? "" : crew + ". ")\(how)]"
         )
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Hands.shared.told() }
       }
@@ -438,7 +407,6 @@ final class Conductor: ObservableObject {
       sign = Date().addingTimeInterval(12)
       link = sign
     }
-    if !["release", "voice", "remember"].contains(n) { used = true }
     if !mute { mouth.flush() }
     if !fresh { readOut(Self.plain(piece)) }
     fresh = true
@@ -446,29 +414,9 @@ final class Conductor: ObservableObject {
     if ["act", "page", "shell", "look"].contains(n) { acting = true }
     refresh()
   }
-  // A task never just stops. If the turn ended without a word about it, or with a promise nobody keeps, Claude is asked once to finish and say what came of it.
-  private func unfinished(_ last: String) -> Bool {
-    if released || Hands.shared.stopped || trouble != nil || brain == nil { return false }
-    return used && fresh || !last.isEmpty && Talk.promises(last) && !Crew.shared.active && !Runs.shared.active
-  }
   private func done() {
     if !mute { mouth.flush() }
     log("turn \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
-    let last = Self.plain(piece)
-    let open = unfinished(last)
-    if open, !followed {
-      followed = true
-      log("ended without a word: asked to finish")
-      fresh = true
-      piece = ""
-      sign = Date()
-      link = sign
-      nudges = 0
-      brain?.say(
-        "[You stopped without telling the user anything. If what they asked for is not finished, go on with it now, to the end, without asking them whether to. If it is finished, say in one short sentence what came of it. If something stops you, say exactly what.]"
-      )
-      return
-    }
     busy = false
     acting = false
     if !fresh { readOut(Self.plain(piece)) }
@@ -482,14 +430,6 @@ final class Conductor: ObservableObject {
       naps += 1
       settle()
     }
-    question = Talk.asks(last).map { ($0, Date()) }
-    if open, used, piece.isEmpty {
-      let t = "עצרתי באמצע, וקלוד לא אמר למה. אם אומרים ״תמשיך״, אני חוזר לזה."
-      Diary.shared.add("done", t)
-      say(t, 9)
-    }
-    if alone, !here, !last.isEmpty { news.append(last) }
-    alone = false  // it went on without them, and they were not here to see how it ended
     if let t = trouble, t != "מתחבר…" {
       told = t
       say(t, 8, aloud: !t.contains("\u{2066}"))
@@ -498,14 +438,6 @@ final class Conductor: ObservableObject {
     onDone?(reply)
   }
   private var told = ""  // the reason they have just been given
-  /// A quiet line of his own, when nothing else is going on.
-  func notice(_ s: String) {
-    if busy || mouth.speaking || !text.isEmpty {
-      DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.notice(s) }
-    } else {
-      say(s, Self.reading(s) + 5, aloud: false)
-    }
-  }
   private func say(_ s: String, _ seconds: Double = 2.5, aloud: Bool = true) {
     fresh = true
     show(s, seconds)
@@ -540,41 +472,29 @@ final class Conductor: ObservableObject {
     mute || Date().timeIntervalSince(lastSaidAt ?? .distantPast) < 90
       || CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) < 60
   }
-  func helped(_ title: String, _ out: String, tell: Bool, said: [String]) {
+  func helped(_ title: String, _ out: String, tell: Bool, said: String) {
     Diary.shared.add("helper", "\(title): \(out)")
-    if tell { Shared.shared.helped("\(title): \(out)", asked: said.joined(separator: " ")) }
+    if tell { Shared.shared.helped("\(title): \(out)", asked: said) }
     if tell {
       news.append("\(title): \(out)")
       aside = aside.suffix(5) + ["your helper «\(title)» finished and he was shown its answer: \(out.prefix(1500))"]
       return
     }
-    resume(said)
-    brain?.say("[your helper «\(title)» finished. Its answer, which he has not seen: \(out.prefix(6000))]")
-  }
-  private func resume(_ said: [String]) {  // back to work without a new word from them; what they asked for then still holds
-    if busy { return }
-    begin(said)
-    alone = true
-    released = false
-    t0 = Date()
-    nudges = 0
-    Hands.shared.arm()
-    alive(false)
-    busy = true
-    refresh()
-  }
-  // A command that went on in the background is over: Claude goes on from there by itself.
-  func ran(_ r: Runs.Run, ok: Bool, _ end: String, _ out: String) {
-    Diary.shared.add("helper", "\(r.title): \(ok ? "הסתיים" : "הסתיים בשגיאה")")
-    guard let brain else {
-      news.append("\(r.title): \(ok ? "הסתיים." : "הסתיים בשגיאה.")")
-      return
+    if !busy {
+      saidThisTurn = said
+      own = ""
+      reply = ""
+      piece = ""
+      fresh = true
+      released = false
+      t0 = Date()
+      nudges = 0
+      Hands.shared.arm()
+      alive(false)
+      busy = true
+      refresh()
     }
-    if !busy { afar = r.far }
-    resume(r.said)
-    brain.say(
-      "[the command you left running is over: run \(r.id) «\(r.title)», \(end), after \(Int(-r.at.timeIntervalSinceNow)) s. The command: \(r.command.prefix(600))\nIts output:\n\(out)\nGo on from here with what the user asked for, to the end and without asking whether to; then tell them in one short sentence what came of it.]"
-    )
+    brain?.say("[your helper «\(title)» finished. Its answer, which he has not seen: \(out.prefix(6000))]")
   }
   func wake(call: Bool) {
     if awake { return }
@@ -593,11 +513,10 @@ final class Conductor: ObservableObject {
     mouth.ready()
     Shared.shared.sync()
   }
-  private var mice = Pointer.now  // the setting of the mouse this conversation knows of
   private var overlap = false, tried = Date.distantPast
   private func warmUp() {  // their Chrome and one helper are at hand before they are needed
     Crew.shared.ready()
-    if Chrome.shared.on || Date().timeIntervalSince(tried) < 600 { return }
+    if !Config.shared.inside || Chrome.shared.on || Date().timeIntervalSince(tried) < 600 { return }
     tried = Date()
     Task.detached(priority: .userInitiated) { do { try await Chrome.shared.open() } catch { log("chrome: \(error)") } }
   }
@@ -618,12 +537,7 @@ final class Conductor: ObservableObject {
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + after) {
       if self.awake || self.busy || self.naps != n { return }
-      if Crew.shared.active || Runs.shared.active {
-        self.settle(60)
-      } else {
-        Chrome.shared.forget()
-        self.connect()
-      }
+      if Crew.shared.active { self.settle(60) } else { self.connect() }
     }  // a quarter hour later: a fresh, warm conversation (lasting facts are in memory)
   }
   private func sleep() {
@@ -638,16 +552,9 @@ final class Conductor: ObservableObject {
     DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { if !self.awake { self.stage?.me.text = "" } }
   }
   func stop() {
-    if !busy, !mouth.speaking, !Crew.shared.active { Runs.shared.stopAll() }  // first what is in front of them; said again, or with nothing else going on, also what runs behind
-    turn = []
-    spoken = []
-    question = nil
-    replied = nil
-    held = nil
     Hands.shared.stop()
     brain?.interrupt()
     Crew.shared.stop(nil)
-    Calls.shared.end(lane: "main")
     news = []
     mouth.hush()
     text = ""

@@ -19,7 +19,7 @@ public sealed partial class Stage : IDisposable {
   static readonly (string Id, string Name)[] Models = [("claude-opus-5-6", "Opus 5.6, הכי חכם"), ("claude-sonnet-5-6", "Sonnet 5.6, מאוזן"), ("claude-haiku-5-5", "Haiku 5.5, הכי מהיר")];
 
   public Stage(string folder, System.Net.Http.HttpMessageHandler? by = null) {
-    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); Agent = new(folder, home, Version(), Hands, Services(folder)); Agent.Tools.Pages = new(new Browser(Hands.Visit), () => Pointer.Of(store)); store = Agent.Store; Equip(home);
+    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); Agent = new(folder, home, Version(), Hands, Services(folder)); Agent.Tools.Pages = new(new Browser(Hands.Visit), () => Pointer.Of(store)); store = Agent.Store; Claude = new(store); Equip(home);
     Sound = new(store, folder); Ball = new(store); Card = new(Ball, Look.Font(folder)); Ball.Show(); Win.Mine = [Ball.Handle, Card.Handle];
     rest = new() { Interval = TimeSpan.FromMinutes(3) }; rest.Tick += (_, _) => { rest.Stop(); if (!busy && !Card.IsVisible) Ball.Body.Mood = Mood.Asleep; };
     tray = new(Open) { Items = Menu }; Keys = new(Press);
@@ -29,23 +29,25 @@ public sealed partial class Stage : IDisposable {
     Agent.Text += s => On(() => { main = s; Card.Answer(s); Sound.Answer(s); if (!acting && busy) Ball.Body.Mood = Mood.Speaking; });
     Agent.Doing += n => On(() => { Sound.Pause(); Card.Status(Doing(n), true); Ball.Body.Mood = Mood.Thinking; });
     Agent.Busy += b => On(() => { busy = b; Sound.Working(b); if (b) { main = ""; Card.Status("חושב…", true); Ball.Body.Mood = Mood.Thinking; } else { Quiet(); Tell(); } });
-    Agent.Trouble += s => On(() => { if (busy) { Card.Status(s, true); return; } Card.Answer(s); Sound.Say(s); Ball.Body.Mood = Mood.Trouble; Calm(); if (Agent.Brain.Fault == Reason.Out) SignIn(); });
+    Agent.Trouble += s => On(() => { if (busy) { Card.Status(s, true); return; } Card.Answer(s); Sound.Say(s); Ball.Body.Mood = Mood.Trouble; Calm(); if (Agent.Mind == Agent.Brain && Agent.Brain.Fault == Reason.Out) SignIn(); });
+    Agent.Noted += () => On(() => { if (busy && main.Length == 0 && Agent.Note is { Length: > 0 } n) Card.Status(n, true); options?.Fresh(); });
+    Agent.House.Fetched += () => On(() => { if (store.Text("brain") == "local") Agent.Redial(); options?.Fresh(); });
     Agent.Missing += () => On(() => { setting = false; Install(); }); Agent.Released += () => On(() => { Card.Close(true); Ball.Body.Mood = Mood.Asleep; });
     Agent.Runs.Changed += () => On(() => { if (!busy) Quiet(); });
     Hands.Using += on => ui.Invoke(() => { acting = on; Ball.Pass(on); Card.Pass(on); if (busy) Ball.Body.Mood = on ? Mood.Acting : Mood.Thinking; });
-    Sound.Called += () => { rest.Stop(); if (busy) return; if (Card.Buttons.Count == 0) Card.Asked(""); Hark(); };
+    Sound.Called += () => { rest.Stop(); Agent.Near(); if (busy) return; if (Card.Buttons.Count == 0) Card.Asked(""); Hark(); };
     Sound.Opened += on => { Card.Hold = on; if (busy) return; if (on) { rest.Stop(); if (!Sound.Talks) Hark(); return; } Ball.Body.Voice = 0; if (Ball.Body.Mood == Mood.Listening) Ball.Body.Mood = Mood.Ready; Quiet(); Card.Leave(); };
     Sound.Live += s => Card.Live(s, !busy); Sound.Said += s => { Card.Written(); Say(s); }; Sound.Stop += () => { if (busy) Halt(); }; Sound.Voice += Voice;
     Sound.Bye += () => { Card.Written(); Card.Asked(""); Card.Answer("סגור."); Sound.Say("סגור."); }; Sound.Changed += Ears;
     Sound.Loud += v => Ball.Body.Voice = Ball.Body.Mood is Mood.Listening or Mood.Speaking ? v : 0;
     Sound.Talking += on => { if (!on) Ball.Body.Voice = 0; if (!acting && Ball.Body.Mood != Mood.Trouble) Ball.Body.Mood = on ? Mood.Speaking : busy ? Mood.Thinking : Sound.IsOpen ? Mood.Listening : Mood.Ready; if (!on) Tell(); };
-    Hands.Chosen = () => Pointer.Of(store); Hands.Calm = Body.Calm; Ball.Body.Mood = Mood.Ready; Belong(folder, by);
+    Hands.Chosen = () => Pointer.Of(store); Hands.Calm = Body.Calm; Ball.Body.Mood = Mood.Ready; Belong(folder, by); if (by == null) Hosting();
   }
-  void On(Action f) => ui.BeginInvoke(f);
+  void On(Action f) => ui.BeginInvoke(f); internal void Options_Fresh() => options?.Fresh();
   public void Start() { Agent.Start(); hub.Warm(); Sound.Start(); Watch(); Meet(); if (store.Yes("met")) return; store.Set("met", true); Card.Asked(""); Card.Answer("היי, אני קלודי. כותבים לי מה צריך, ואני עושה את זה במחשב. פותחים אותי בלחיצה עליי" + (Keys.Name.Length > 0 ? " או ב-\u2066" + Keys.Name + "\u2069" : "") + "."); }
 
   // ---- the user
-  public void Open() { rest.Stop(); Meet(); Sound.Open(); if (Offered) Hear(false); if (!busy && Ball.Body.Mood != Mood.Trouble) Ball.Body.Mood = Mood.Listening; Card.Write(); }
+  public void Open() { rest.Stop(); Agent.Near(); Meet(); Sound.Open(); if (Offered) Hear(false); if (!busy && Ball.Body.Mood != Mood.Trouble) Ball.Body.Mood = Mood.Listening; Card.Write(); }
   void Press() { if (busy) Halt(); else if (Card.Writing) Card.Close(true); else Open(); }
   public void Say(string s) {
     // "Be quiet", "stop" and "update yourself" are for Claudi itself, also when they are written.
@@ -94,7 +96,9 @@ public sealed partial class Stage : IDisposable {
 
   // ---- hearing and speaking
   /// <summary>Offered once, when everything else is in place and the user has opened Claudi.</summary>
-  bool Offered => Sound.Can && !store.Yes("ear") && !store.Yes("hear") && !busy && !setting && Card.Buttons.Count == 0 && Brain.Installed() != null;
+  bool Offered => Sound.Can && !store.Yes("ear") && !store.Yes("hear") && !busy && !setting && Card.Buttons.Count == 0 && (!Cli || Brain.Installed() != null);
+  /// <summary>Claude Code thinks, and not a local model or the Claude app.</summary>
+  bool Cli => store.Text("brain") is not ("local" or "app");
   internal void Hear(bool asked) {
     if (setting) return; store.Set("ear", true); turned = true; if (Sound.Parts.Ready) { Sound.Listen(true); return; }
     Card.Answer((asked ? "" : "אפשר גם לדבר איתי: אומרים ״היי קלודי״ ומבקשים. ") + "השמיעה היא הורדה אחת של " + Math.Round(Parts.Megabytes(Parts.Kind)) + " מ״ב. היא עובדת במחשב עצמו, והקול לא יוצא ממנו. בזמן ההקשבה Windows מציג סימן של מיקרופון ליד השעון.");
@@ -128,8 +132,8 @@ public sealed partial class Stage : IDisposable {
     if (Sound.Hears && Sound.State == Ear.Blocked) yield return new("המיקרופון חסום, לפתוח את ההגדרות", Microphone); if (Sound.Hears && Sound.State == Ear.NoMicrophone) yield return new("אין מיקרופון מחובר");
     yield return new("לענות בקול", () => { Open(); Voice(!Sound.Speaks); }, Sound.Speaks); yield return new("-");
     var mouse = Pointer.Of(store); yield return new("עכבר ומקלדת", null, false, Pointer.All.Select(m => new Tray.Item(Pointer.Title(m), () => { Pointer.Set(store, m); Card.Asked(""); Card.Answer(Pointer.Said(m)); Card.Leave(); }, m == mouse)).Concat([new("-"), new("הדגמה: להזיז עכשיו את העכבר", () => _ = Hands.Wave())]));
-    var now = store.Text("model", Models[0].Id); yield return new("מודל", null, false, Models.Select(m => new Tray.Item(m.Name, () => { store.Set("model", m.Id); Agent.Redial(); }, m.Id == now)));
-    if (Brain.Installed() == null) yield return new("להתקין את Claude Code", () => { Open(); Install(); }); else yield return new("להיכנס לחשבון Claude", () => { Open(); SignIn(); });
+    if (Cli) { var now = store.Text("model", Models[0].Id); yield return new("מודל", null, false, Models.Select(m => new Tray.Item(m.Name, () => { store.Set("model", m.Id); Agent.Redial(); }, m.Id == now))); }
+    if (!Cli) yield return new("מי חושב", Settings); else if (Brain.Installed() == null) yield return new("להתקין את Claude Code", () => { Open(); Install(); }); else yield return new("להיכנס לחשבון Claude", () => { Open(); SignIn(); });
     yield return new("להפעיל עם Windows", () => Boot(!Boots), Boots); yield return new("הגדרות", Settings); yield return new("-");
     foreach (var x in Versions()) yield return x;
     yield return new("קלודי, גרסה " + About.Version); yield return new("יציאה", () => Application.Current.Shutdown());

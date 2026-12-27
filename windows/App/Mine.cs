@@ -19,6 +19,8 @@ namespace Claudi;
 /// <summary>The browser ends a sign-in by opening claudi://linked. Windows starts the program with it, and that start hands it to the Claudi that is already running.</summary>
 static class OwnLink {
   const string Scheme = @"Software\Classes\claudi"; [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
+  /// <summary>Opens Claudi quietly, for the Claude app. When it is already open nothing happens, so a page can do nothing with it.</summary>
+  public const string Waking = "claudi://wake"; public static bool Wake(string? link) => link?.TrimEnd('/') == Waking;
   static string At(string folder) => Path.Combine(folder, "link");
   public static void Register() {
     try {
