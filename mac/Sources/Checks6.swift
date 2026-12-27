@@ -82,10 +82,8 @@ extension Checks {
       "https://github.com/neriyabudraham/claudi/../../someone/a.zip", "https://claudi.botomat.co.il.example.com/a.zip",
     ]
     ok(
-      foreign.allSatisfy { news(8, $0, good) == nil } && news(8, here, "abc") == nil
-        && Update.words(nil, .current, able: true, version: "1.1").contains("1.1")
-        && Update.words(nil, .failed, able: true, version: "1.1") != Update.words(nil, .current, able: true, version: "1.1")
-        && Update.read(Data("<html>".utf8), now: 7) == nil, "update: from nowhere else, and never without a sum")
+      foreign.allSatisfy { news(8, $0, good) == nil } && news(8, here, "abc") == nil && Update.read(Data("<html>".utf8), now: 7) == nil,
+      "update: from nowhere else, and never without a sum")
 
     let screen = NSRect(x: 0, y: 25, width: 1440, height: 850)
     for f in [
@@ -218,15 +216,7 @@ extension Checks {
     if s.turns.count < 3 { print("the made-up account did not arrive: \(s.turns.count) \(s.trouble ?? "")") }
     up.next = Update.Next(version: "1.2", build: 9, url: URL(string: "https://claudi.botomat.co.il/mac/Claudi.zip")!, sum: "")
     shot("step3-joined", SettingsView(step: 3))
-    func many(_ n: Int) -> Links.Known { Links.Known(tools: (0..<n).map { LinkTool(name: "t\($0)") }) }
-    Links.shared.pose([
-      (Link(id: "notion", name: "Notion", kind: .mcp, url: "https://mcp.notion.com/mcp"), many(14), .ready),
-      (Link(id: "monday", name: "monday", kind: .mcp, url: "https://mcp.monday.com/mcp", auth: .oauth), many(9), .trouble(LinkTrouble(.key))),
-      (Link(id: "shop", name: "החנות", kind: .api, url: "https://api.example.com", on: false), many(3), .idle),
-      (MacLinks.link("calendar"), many(0), .ready),
-    ])
     for dark in [false, true] {
-      shot("tools", SettingsView(page: .tools, step: 0), 520, 2300, dark: dark)
       shot("home", SettingsView(step: 0), 520, 2000, dark: dark)
       shot("rules", SettingsView(page: .rules, step: 0), dark: dark)
       shot("notes", SettingsView(page: .notes, step: 0), dark: dark)

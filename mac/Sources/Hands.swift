@@ -125,19 +125,7 @@ final class Hands {
       AXUIElementGetPid(f, &p)
       if p != getpid(), let a = NSRunningApplication(processIdentifier: p) { return a }
     }
-    // Accessibility does not always say, and what the workspace remembers can be late. The app of the topmost window, when it is the active one, is the one in front.
-    let known = NSWorkspace.shared.frontmostApplication
-    if let top = Self.topmost(), top != known?.processIdentifier, let a = NSRunningApplication(processIdentifier: top), a.isActive { return a }
-    return known
-  }
-  /// Whose ordinary window is above all the others.
-  static func topmost() -> pid_t? {
-    let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-    for w in all {
-      guard (w[kCGWindowLayer as String] as? Int) == 0, let p = w[kCGWindowOwnerPID as String] as? Int, pid_t(p) != getpid() else { continue }
-      return pid_t(p)
-    }
-    return nil
+    return NSWorkspace.shared.frontmostApplication
   }
   func window(_ a: AXUIElement) -> AXUIElement? {
     el(attr(a, kAXFocusedWindowAttribute)) ?? el(attr(a, kAXMainWindowAttribute)) ?? els(a, kAXWindowsAttribute).first
@@ -321,7 +309,6 @@ final class Hands {
     post(e)
   }
   func glide(_ to: CGPoint, drag: Bool = false) throws {  // short, smooth, slightly curved: visible but never slow
-    if Pointer.now == .never { throw Pointer.needed("this step") }
     let from = CGEvent(source: nil)?.location ?? to
     let dist = hypot(to.x - from.x, to.y - from.y)
     if dist < 2 { return }
@@ -343,48 +330,6 @@ final class Hands {
       usleep(8000)
     }
   }
-  /// A small circle and back to where it was, so they see that the mouse obeys. False: the Mac did not let it move.
-  func wave() -> Bool {
-    guard Perms.hands, !Self.dry, let at = CGEvent(source: nil)?.location else { return false }
-    onCursor?(true)
-    defer { onCursor?(false) }
-    let r = 52.0
-    let side: Double = at.x > 160 ? -1 : 1
-    let t0 = CACurrentMediaTime()
-    var far = 0.0
-    while true {
-      let u = min(1, (CACurrentMediaTime() - t0) / 0.9)
-      let a = u * u * (3 - 2 * u) * 2 * Double.pi
-      glided = CACurrentMediaTime()
-      mouse(.mouseMoved, CGPoint(x: at.x + side * r * (1 - cos(a)), y: at.y + r * sin(a)))
-      usleep(8000)
-      if let now = CGEvent(source: nil)?.location { far = max(far, hypot(now.x - at.x, now.y - at.y)) }
-      if u >= 1 { return far > r }
-    }
-  }
-  /// The same press without the mouse: the control itself is told, and the pointer stays in its place.
-  private func still(_ op: String, _ p: CGPoint, _ e: AXUIElement?, _ name: String) throws -> String {
-    if Self.dry { return "\(op) \(name), without the mouse" }
-    var at = e
-    if at == nil { AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &at) }
-    guard let first = at else { throw Pointer.needed(op) }
-    let wanted = op == "right_click" ? ["AXShowMenu"] : op == "double_click" ? ["AXOpen"] : ["AXPress", "AXPick"]
-    var x: AXUIElement? = first
-    for _ in 0..<5 {
-      guard let y = x, !["AXWindow", "AXWebArea", "AXApplication", "AXSheet"].contains(attr(y, kAXRoleAttribute) as? String ?? "") else { break }
-      var list: CFArray?
-      AXUIElementCopyActionNames(y, &list)
-      let has = list as? [String] ?? []
-      if let a = wanted.first(where: { has.contains($0) }) {
-        let r = AXUIElementPerformAction(y, a as CFString)
-        if r == .success || r == .cannotComplete { return "\(op) \(name), without the mouse" }
-      }  // a menu that opened answers late
-      x = el(attr(y, kAXParentAttribute))
-    }
-    if op == "click", put(first, kAXFocusedAttribute) || put(first, kAXSelectedAttribute) { return "chose \(name), without the mouse" }
-    throw Pointer.needed(op == "click" ? "pressing \(name.isEmpty ? "that place" : "\"\(name)\"")" : op)
-  }
-  private func put(_ e: AXUIElement, _ a: String) -> Bool { AXUIElementSetAttributeValue(e, a as CFString, kCFBooleanTrue) == .success }
   func click(_ p: CGPoint, button: CGMouseButton = .left, count: Int = 1) throws {
     try glide(p)
     usleep(6000)
@@ -578,38 +523,22 @@ final class Hands {
         p.waitUntilExit()
         if p.terminationStatus != 0 { throw NSError(domain: "claudi", code: 3, userInfo: [NSLocalizedDescriptionKey: "no app named \(q)"]) }
       }
-      func same(_ a: NSRunningApplication) -> Bool {
-        [a.localizedName, a.bundleURL?.deletingPathExtension().lastPathComponent].contains { $0?.localizedCaseInsensitiveContains(q) == true }
-      }
-      var behind: NSRunningApplication?
-      for i in 0..<80 {
+      for _ in 0..<40 {
         try pause(0.05)
-        if let f = front(), window(AXUIElementCreateApplication(f.processIdentifier)) != nil, q.contains(".") || same(f) { break }
-        if q.contains(".") {
-          if i > 38 { break }
-          continue
-        }
-        if i > 40, behind == nil { break }
-        if i % 20 == 19, let a = NSWorkspace.shared.runningApplications.first(where: { $0.activationPolicy == .regular && same($0) }) {  // macOS may open an app behind the others, or without a window
-          behind = a
-          let e = AXUIElementCreateApplication(a.processIdentifier)
-          if let w = window(e) {
-            raise((a, e, w))
-          } else {
-            a.activate()
-            if i == 39, let u = a.bundleURL {
-              _ = try? await NSWorkspace.shared.openApplication(at: u, configuration: NSWorkspace.OpenConfiguration())
-            }
-          }
+        if let f = front(), window(AXUIElementCreateApplication(f.processIdentifier)) != nil,
+          q.contains(".")
+            || [f.localizedName, f.bundleURL?.deletingPathExtension().lastPathComponent].contains(where: {
+              $0?.localizedCaseInsensitiveContains(q) == true
+            })
+        {
+          break
         }
       }
-      if behind != nil, let f = front(), !same(f) { return "opened \(q), but \(f.localizedName ?? "another app") is still in front" }
       return "opened \(q)"
     case "search": return try await search(st)
     case "window": return try bring(s)
     case "click", "double_click", "right_click":
       let (p, e, name) = try target(st)
-      if Pointer.now == .never { return try still(op, p, e, name) }
       if op == "click", let e {  // the hand goes there for real; the press itself uses accessibility when it can
         try glide(p)
         var hit: AXUIElement?
@@ -644,12 +573,8 @@ final class Hands {
       if st["id"] != nil {
         var c = st
         c["text"] = nil
-        let (p, e, n) = try target(c)
-        if Pointer.now == .never {
-          if !Self.dry, e == nil || !put(e!, kAXFocusedAttribute) { throw Pointer.needed("typing in \"\(n)\"") }
-        } else {
-          try click(p)
-        }
+        let (p, _, _) = try target(c)
+        try click(p)
         usleep(25000)
       }
       if (st["clear"] as? Bool) == true {
@@ -666,26 +591,14 @@ final class Hands {
       try key((st["keys"] as? String) ?? s)
       return "key \((st["keys"] as? String) ?? s)"
     case "scroll":
-      let aimed = st["id"] != nil || st["x"] != nil
-      let place: CGPoint? = try aimed ? target(st).0 : nil
-      var over: CGPoint?
-      if Pointer.now != .never {
-        if let place { try glide(place) }
-      } else if let place {
-        over = place
-      } else if !Self.dry, let f = front(), let w = window(AXUIElementCreateApplication(f.processIdentifier)) {
-        let r = read(w).frame
-        if !r.isNull { over = CGPoint(x: r.midX, y: r.midY) }
-      }
+      if st["id"] != nil || st["x"] != nil { try glide(try target(st).0) }
       let n = (st["amount"] as? NSNumber)?.intValue ?? 6
       let dir = (st["direction"] as? String) ?? "down"
       for _ in 0..<max(1, min(40, abs(n))) {
         try check()
         let v: Int32 = dir == "up" ? 60 : dir == "down" ? -60 : 0
         let h: Int32 = dir == "left" ? 60 : dir == "right" ? -60 : 0
-        let e = CGEvent(scrollWheelEvent2Source: src, units: .pixel, wheelCount: 2, wheel1: v, wheel2: h, wheel3: 0)
-        if let over { e?.location = over }
-        post(e)
+        post(CGEvent(scrollWheelEvent2Source: src, units: .pixel, wheelCount: 2, wheel1: v, wheel2: h, wheel3: 0))
         usleep(9000)
       }
       return "scrolled \(dir)"

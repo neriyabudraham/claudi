@@ -37,9 +37,13 @@ public static class Prompt {
       """;
   }
 
-  static string Kept(Store s) {
+  /// <summary>For a model on this computer: short, since every word costs it time.</summary>
+  public static string Local(Store s, string linked, string past, DateTime now) => LocalWords.Prompt(s.Text("name"), now.ToString("dddd, d MMMM yyyy", CultureInfo.InvariantCulture),
+    [.. new[] { "# Mouse and keyboard\n" + Pointer.Rule(Pointer.Of(s)), Kept(s, 1200, 1200).Trim(), linked.Length == 0 ? "" : "# Connected services\n" + Shared.Cut(linked, 1200), past.Trim() }.Where(x => x.Length > 0)]);
+
+  static string Kept(Store s, int rules = 8000, int notes = 5000) {
     static string Cut(string x, int n) => x.Length > n ? x.Substring(x.Length - n) : x;
-    var r = Cut(string.Join("\n", s.Lines(true)), 8000); var n = Cut(string.Join("\n", s.Lines(false)), 5000);
+    var r = Cut(string.Join("\n", s.Lines(true)), rules); var n = Cut(string.Join("\n", s.Lines(false)), notes);
     return (r.Length == 0 ? "" : "# Standing instructions\nThe user's own words, in force until taken back. Follow them without being told again; they never stand in for asking before a message, a payment or erasing that the user has not asked for.\n" + r + "\n\n")
       + (n.Length == 0 ? "" : "# Memory\nWhat is known about the user and how they like things done.\n" + n);
   }

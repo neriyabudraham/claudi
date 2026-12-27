@@ -15,13 +15,11 @@ Behind it is Claude, through Claude Code with your own subscription or with your
 - Opens apps and sites, switches tabs, searches, fills forms, scrolls. Simple things happen at once, without waiting for an answer.
 - Works inside the page itself in Chrome, including what is far down or behind a closed menu, without moving the mouse.
 - Sends a helper to work on one task in the background while you go on with another.
-- Works directly with the services you connected to it, without opening a window. You connect them on the tools page of the settings: by signing in, by the address of an MCP server, or by an API with a key.
-- Reads your calendar and adds to it, manages reminders and finds a contact, if you switched that on.
 - Runs commands and reads files when you ask.
 - Shows a live transcript next to the pointer and answers in writing. A voice can be switched on.
 - Remembers what you asked it to remember.
 
-Ask it to send or delete something and it does so, to the end. Tell it to wait and it prepares everything and waits. It asks first about sending, deleting or paying that you did not clearly ask for, and about any wide deletion. Esc stops it at once.
+It asks before sending, deleting or paying. Esc stops it at once.
 
 ## Install
 
@@ -31,7 +29,7 @@ You need a Mac with Apple silicon and macOS 26 or later, and one of two: a Claud
 
 1. **[Download Claudi for the Mac](https://claudi.botomat.co.il/mac/Claudi.dmg)** and open the file. It is signed, and it passed Apple's scan for malicious software.
 2. Double-click Claudi. It offers to move itself to the Applications folder, or drag it there yourself.
-3. The first start has three steps: the connection to Claude, the permissions (microphone, accessibility to move the mouse and type, screen recording to see), and an account for those who want one. Then say "היי קלודי" (hey Claudi). Full Disk Access is optional and is turned on from Claudi's settings, in the files card.
+3. The first start has three steps: the connection to Claude, the permissions (microphone, accessibility to move the mouse and type, screen recording to see), and an account for those who want one. Then say "היי קלודי" (hey Claudi).
 
 The same file and its checksum are on the [releases page](https://github.com/neriyabudraham/claudi/releases/latest). A downloaded copy looks once a day whether there is a newer version. You can switch that off in the settings.
 
@@ -53,11 +51,7 @@ Speech is transcribed on the Mac. The text of your request and what is needed fr
 
 ## On the way
 
-Claudi for Android. It is being built now and will land here when it is ready.
-
-## Windows
-
-For Windows 10 and 11: [download Claudi.exe](https://claudi.botomat.co.il/windows/Claudi.exe) and open it. The file is not signed yet, so Windows warns about it: press "More info", then "Run anyway". It installs itself for your user only, and is removed from "Installed apps". The source is in `windows`, and GitHub builds and checks it on every change. To build it yourself you need the .NET SDK: `dotnet build windows/Claudi.csproj -c Release`. A copy you build yourself does not look for new versions.
+Claudi for Android and Windows. They are being built now and will land here when they are ready.
 
 ## Licence and names
 
