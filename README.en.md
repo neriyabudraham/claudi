@@ -70,7 +70,7 @@ For Windows 10 and 11: [download Claudi.exe](https://claudi.botomat.co.il/window
 
 ## Android
 
-For Android 10 and later: [download Claudi.apk](https://claudi.botomat.co.il/android/Claudi.apk?v=9) on the phone and open it. It does not come from the store, so Android asks you to let the browser install apps. Then connect a key of your own: Gemini (it has free use), Claude, or another address compatible with OpenAI. The key is kept encrypted on the phone and requests go straight from it to the service you chose. Claudi can also work on top of any app: read the screen, tap, scroll and type for you. You turn this on once, in Claudi under Settings, and the text on the screen is then sent to the service you chose, only while it works on a request. A touch on the screen stops it, and it always asks before a payment. The source is not here yet.
+For Android 10 and later: [download Claudi.apk](https://claudi.botomat.co.il/android/Claudi.apk?v=10) on the phone and open it. It does not come from the store, so Android asks you to let the browser install apps. Then connect a key of your own: Gemini, Groq or OpenRouter (these have free use within a quota), OpenAI, Claude, Grok, DeepSeek, Mistral, a model running on your own computer, or another address compatible with OpenAI. The key is kept encrypted on the phone and requests go straight from it to the service you chose. Claudi can also work on top of any app: read the screen, tap, scroll and type for you. You turn this on once, in Claudi under Settings, and the text on the screen is then sent to the service you chose, only while it works on a request. A touch on the screen stops it, and it always asks before a payment. The source is not here yet.
 
 ## Licence and names
 
