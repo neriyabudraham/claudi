@@ -2,77 +2,25 @@
 import Foundation
 
 enum LocalWords {
-  private static func field(_ t: String, _ d: String = "", _ all: [String] = []) -> [String: Any] {
-    var o: [String: Any] = ["type": t]
-    if !d.isEmpty { o["description"] = d }
-    if !all.isEmpty { o["enum"] = all }
-    return o
-  }
-  private static func tool(_ n: String, _ d: String, _ p: [String: Any], _ need: [String] = []) -> [String: Any] {
-    ["name": n, "description": d, "inputSchema": ["type": "object", "properties": p, "required": need] as [String: Any]]
-  }
-  private static func steps(_ p: [String: Any]) -> [String: Any] {
-    ["type": "array", "items": ["type": "object", "properties": p, "required": ["do"]] as [String: Any]]
-  }
-  private static var consent: [String: Any] {
-    [
-      "confirmed": field("boolean", "true only after the user clearly said yes to this exact action"),
-      "asked": field("string", "the user's own words of consent"),
-    ]
-  }
+  private static func field(_ t: String, _ d: String = "", _ all: [String] = []) -> [String: Any] { var o: [String: Any] = ["type": t]; if !d.isEmpty { o["description"] = d }; if !all.isEmpty { o["enum"] = all }; return o }
+  private static func tool(_ n: String, _ d: String, _ p: [String: Any], _ need: [String] = []) -> [String: Any] { ["name": n, "description": d, "inputSchema": ["type": "object", "properties": p, "required": need] as [String: Any]] }
+  private static func steps(_ p: [String: Any]) -> [String: Any] { ["type": "array", "items": ["type": "object", "properties": p, "required": ["do"]] as [String: Any]] }
+  private static var consent: [String: Any] { ["confirmed": field("boolean", "true only after the user clearly said yes to this exact action"), "asked": field("string", "the user's own words of consent")] }
 
   static func tools(sees: Bool, linked: Bool, talks: Bool = true) -> [[String: Any]] {
     let picture: [String: Any] = sees ? ["image": field("boolean", "also get a picture; only when the text list is not enough")] : [:]
     var t = [
-      tool(
-        "act", "Work in the apps on the screen: open, click, type. Runs the steps in order and returns the screen as a numbered list.",
-        [
-          "steps": steps([
-            "do": field("string", "", ["open", "search", "window", "click", "double_click", "right_click", "type", "key", "scroll", "wait"]),
-            "id": field("integer", "number of the item in the latest screen list, for click and type"),
-            "text": field("string", "what to type; or the visible words of the thing to click when there is no number"),
-            "app": field("string", "app name, for open"), "url": field("string", "web address, for open"),
-            "keys": field("string", "for key, like cmd+s, enter, escape"), "clear": field("boolean", "empty the field first"),
-            "enter": field("boolean", "press Enter after typing"), "direction": field("string", "for scroll", ["up", "down"]),
-            "seconds": field("number", "for wait"),
-          ])
-        ].merging(picture) { $1 }.merging(consent) { $1 }, ["steps"]),
+      tool("act", "Work in the apps on the screen: open, click, type. Runs the steps in order and returns the screen as a numbered list.", ["steps": steps([
+        "do": field("string", "", ["open", "search", "window", "click", "double_click", "right_click", "type", "key", "scroll", "wait"]), "id": field("integer", "number of the item in the latest screen list, for click and type"), "text": field("string", "what to type; or the visible words of the thing to click when there is no number"),
+        "app": field("string", "app name, for open"), "url": field("string", "web address, for open"), "keys": field("string", "for key, like cmd+s, enter, escape"), "clear": field("boolean", "empty the field first"), "enter": field("boolean", "press Enter after typing"), "direction": field("string", "for scroll", ["up", "down"]), "seconds": field("number", "for wait")])].merging(picture) { $1 }.merging(consent) { $1 }, ["steps"]),
       tool("look", "See what is on the screen now, as a numbered list.", picture),
-      tool(
-        "shell",
-        "Run a command in the Mac's Terminal and get its output: files, disk, settings, information. For anything longer than 20 seconds use background.",
-        ["command": field("string"), "background": field("boolean")].merging(consent) { $1 }, ["command"]),
-      tool(
-        "page",
-        "Read or fill a website in a background browser tab, without disturbing the user. The result lists the page's text and numbered items.",
-        [
-          "tab": field("string", "a short name you choose for the tab; the same name continues in the same tab"),
-          "steps": steps([
-            "do": field("string", "", ["goto", "back", "click", "fill", "select", "press", "scroll", "wait"]), "url": field("string", "for goto"),
-            "id": field("integer", "number of the item in the latest list"),
-            "text": field("string", "visible words of the thing, when there is no number"), "value": field("string", "what to fill or select"),
-            "enter": field("boolean"),
-          ]),
-        ].merging(consent) { $1 }, ["tab"]),
+      tool("shell", "Run a command in the Mac's Terminal and get its output: files, disk, settings, information. For anything longer than 20 seconds use background.", ["command": field("string"), "background": field("boolean")].merging(consent) { $1 }, ["command"]),
+      tool("page", "Read or fill a website in a background browser tab, without disturbing the user. The result lists the page's text and numbered items.", ["tab": field("string", "a short name you choose for the tab; the same name continues in the same tab"), "steps": steps([
+        "do": field("string", "", ["goto", "back", "click", "fill", "select", "press", "scroll", "wait"]), "url": field("string", "for goto"), "id": field("integer", "number of the item in the latest list"), "text": field("string", "visible words of the thing, when there is no number"), "value": field("string", "what to fill or select"), "enter": field("boolean")])].merging(consent) { $1 }, ["tab"]),
       tool("find_page", "Search the user's own browser history and bookmarks for a page they were on.", ["words": field("string")], ["words"]),
-      tool(
-        "remember", "Keep a lasting fact about the user, or a rule they gave.",
-        ["fact": field("string"), "rule": field("boolean", "true when it is a rule for how you should behave")], ["fact"]),
-    ]
-    if talks {
-      t.append(tool("voice", "Turn speaking aloud on or off.", ["on": field("boolean")]))
-      t.append(tool("release", "Go back to rest. Call it when the user says thanks, that's all, or tells you to go.", [:]))
-    }
-    if linked {
-      t.append(
-        tool(
-          "tools", "Find a tool of the systems the user connected (mail, calendar and so on).",
-          ["find": field("string", "what you need to do, in a few words")]))
-      t.append(
-        tool(
-          "use", "Run a connected tool that `tools` found.",
-          ["tool": field("string", "its exact name"), "args": ["type": "object"]].merging(consent) { $1 }, ["tool"]))
-    }
+      tool("remember", "Keep a lasting fact about the user, or a rule they gave.", ["fact": field("string"), "rule": field("boolean", "true when it is a rule for how you should behave")], ["fact"])]
+    if talks { t.append(tool("voice", "Turn speaking aloud on or off.", ["on": field("boolean")])); t.append(tool("release", "Go back to rest. Call it when the user says thanks, that's all, or tells you to go.", [:])) }
+    if linked { t.append(tool("tools", "Find a tool of the systems the user connected (mail, calendar and so on).", ["find": field("string", "what you need to do, in a few words")])); t.append(tool("use", "Run a connected tool that `tools` found.", ["tool": field("string", "its exact name"), "args": ["type": "object"]].merging(consent) { $1 }, ["tool"])) }
     return t
   }
 

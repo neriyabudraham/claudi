@@ -26,8 +26,7 @@ enum Why {
   ]
   // its codes, and those of the API
   private static let kinds: [String: Why] = [
-    "authentication_failed": .out, "authentication_error": .out, "oauth_org_not_allowed": .org, "account_on_hold": .hold, "billing_error": .credit,
-    "permission_error": .access,
+    "authentication_failed": .out, "authentication_error": .out, "oauth_org_not_allowed": .org, "account_on_hold": .hold, "billing_error": .credit, "permission_error": .access,
     "rate_limit": .slow, "rate_limit_error": .slow, "overloaded": .busy, "overloaded_error": .busy, "server_error": .server, "api_error": .server,
     "model_not_found": .model, "not_found_error": .model, "max_output_tokens": .cut,
   ]
@@ -50,15 +49,10 @@ enum Why {
   }
 
   /// `kind` and `status` are what came with the failure, `until` is when a used-up quota comes back.
-  static func of(_ said: String, kind: String = "", status: Int = 0, until: Date? = nil, now: Date = Date(), brain: BrainKind = Config.shared.brain)
-    -> String
-  {
-    let t = (until ?? reset(said, now)).flatMap { $0 > now ? $0 : nil }
-    let soon = "אפשר לנסות שוב בעוד דקה."
+  static func of(_ said: String, kind: String = "", status: Int = 0, until: Date? = nil, now: Date = Date(), brain: BrainKind = Config.shared.brain) -> String {
+    let t = (until ?? reset(said, now)).flatMap { $0 > now ? $0 : nil }, soon = "אפשר לנסות שוב בעוד דקה."
     switch find(said, kind, status, t) {
-    case .out:
-      return brain == .cli
-        ? signedOut + ". אפשר להתחבר בהגדרות." : brain == .api ? "המפתח של Anthropic לא התקבל. אפשר להחליף אותו בהגדרות." : signedOut
+    case .out: return brain == .cli ? signedOut + ". אפשר להתחבר בהגדרות." : brain == .api ? "המפתח של Anthropic לא התקבל. אפשר להחליף אותו בהגדרות." : signedOut
     case .hold: return "החשבון של קלוד מושהה אצל Anthropic. הפירוט בכתובת claude.ai/restricted"
     case .org: return "הארגון של החשבון הזה לא מאפשר להשתמש בקלוד קוד."
     case .access: return "לחשבון הזה אין גישה לקלוד קוד. צריך מינוי בתשלום של קלוד, או מפתח API."
@@ -94,9 +88,7 @@ enum Why {
   static func short(_ t: String) -> String { String(t.prefix { $0 != "." && $0 != ":" }) }
 
   static func day(_ d: Date, _ now: Date) -> String {
-    let c = Calendar.current
-    let days = c.dateComponents([.day], from: c.startOfDay(for: now), to: c.startOfDay(for: d)).day ?? 0
-    let p = c.dateComponents([.hour, .minute, .weekday, .day, .month], from: d)
+    let c = Calendar.current, days = c.dateComponents([.day], from: c.startOfDay(for: now), to: c.startOfDay(for: d)).day ?? 0, p = c.dateComponents([.hour, .minute, .weekday, .day, .month], from: d)
     let names = ["ביום ראשון", "ביום שני", "ביום שלישי", "ביום רביעי", "ביום חמישי", "ביום שישי", "בשבת"]
     let on = days < 1 ? "היום" : days == 1 ? "מחר" : days < 7 ? names[(p.weekday ?? 1) - 1] : "ב-\(p.day ?? 1).\(p.month ?? 1)"
     return on + " בשעה " + String(format: "%02d:%02d", p.hour ?? 0, p.minute ?? 0)
@@ -104,24 +96,14 @@ enum Why {
   /// "resets 7:20pm", in the time of this Mac: for a Claude Code that gives the hour only in its sentence.
   static func reset(_ said: String, _ now: Date) -> Date? {
     guard let r = said.range(of: #"resets (at )?\d{1,2}(:\d\d)? ?(am|pm)"#, options: [.regularExpression, .caseInsensitive]) else { return nil }
-    let s = said[r].lowercased()
-    let n = s.split { !$0.isNumber }.compactMap { Int($0) }
+    let s = said[r].lowercased(), n = s.split { !$0.isNumber }.compactMap { Int($0) }
     guard let h = n.first, (1...12).contains(h) else { return nil }
-    return Calendar.current.nextDate(
-      after: now, matching: DateComponents(hour: h % 12 + (s.hasSuffix("pm") ? 12 : 0), minute: n.count > 1 ? n[1] : 0), matchingPolicy: .nextTime)
+    return Calendar.current.nextDate(after: now, matching: DateComponents(hour: h % 12 + (s.hasSuffix("pm") ? 12 : 0), minute: n.count > 1 ? n[1] : 0), matchingPolicy: .nextTime)
   }
   /// What a failed call of the API says. The number is its HTTP status, or the code of the network error.
   static func of(_ e: Error) -> String {
-    if let u = e as? URLError {
-      return of(
-        [
-          .serverCertificateUntrusted, .secureConnectionFailed, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate,
-          .serverCertificateNotYetValid,
-        ].contains(u.code) ? "certificate" : "unable to connect")
-    }
-    let n = e as NSError
-    let body = (try? JSONSerialization.jsonObject(with: Data(n.localizedDescription.utf8))) as? [String: Any]
-    let inner = body?["error"] as? [String: Any]
+    if let u = e as? URLError { return of([.serverCertificateUntrusted, .secureConnectionFailed, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate, .serverCertificateNotYetValid].contains(u.code) ? "certificate" : "unable to connect") }
+    let n = e as NSError, body = (try? JSONSerialization.jsonObject(with: Data(n.localizedDescription.utf8))) as? [String: Any], inner = body?["error"] as? [String: Any]
     return of(inner?["message"] as? String ?? n.localizedDescription, kind: inner?["type"] as? String ?? "", status: n.code, brain: .api)
   }
 }

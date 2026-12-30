@@ -1,0 +1,99 @@
+name: Claudi
+options:
+  bundleIdPrefix: co.botomat
+  developmentLanguage: he
+  deploymentTarget: { iOS: "26.0" }
+  createIntermediateGroups: true
+configFiles: { Debug: Config.xcconfig, Release: Config.xcconfig }
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "2"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+targets:
+  Claudi:
+    type: application
+    platform: iOS
+    sources: [App, Shared, Resources]
+    dependencies:
+      - target: ClaudiWidgets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(CLAUDI_BUNDLE)
+        PRODUCT_NAME: Claudi
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: App/Bridge.h
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    info:
+      path: App/Info.plist
+      properties:
+        UIBackgroundModes: [audio]
+        CFBundleDisplayName: קלודי
+        CFBundleDevelopmentRegion: he
+        CFBundleLocalizations: [he]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.productivity
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: { UIColorName: Night }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Dark
+        UIRequiresFullScreen: true
+        UIAppFonts: [IBMPlexSansHebrew-Regular.ttf, IBMPlexSansHebrew-SemiBold.ttf, IBMPlexSansHebrew-Bold.ttf]
+        NSSupportsLiveActivities: true
+        NSUserActivityTypes: [co.botomat.claudi.phone.hey]
+        CADisableMinimumFrameDurationOnPhone: true
+        CFBundleURLTypes:
+          - CFBundleURLName: $(CLAUDI_BUNDLE)
+            CFBundleURLSchemes: [claudi]
+        ClaudiServer: $(CLAUDI_SERVER)
+        ClaudiContactName: $(CLAUDI_CONTACT_NAME)
+        ClaudiContactPhone: $(CLAUDI_CONTACT_PHONE)
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+        LSApplicationQueriesSchemes: [whatsapp, waze, comgooglemaps, spotify, youtube, instagram, fb, tg, googlegmail, googlechrome]
+        NSMicrophoneUsageDescription: כדי לשמוע אותך. קלודי מקשיב רק כשהוא ער.
+        NSSpeechRecognitionUsageDescription: כדי להפוך את מה שאמרת לטקסט.
+        NSContactsUsageDescription: כדי למצוא את מי שביקשת להתקשר או לכתוב אליו.
+        NSCalendarsFullAccessUsageDescription: כדי לראות מה יש ביומן ולקבוע בו פגישות כשמבקשים.
+        NSRemindersFullAccessUsageDescription: כדי ליצור תזכורות ולסמן אותן כשמבקשים.
+        NSLocationWhenInUseUsageDescription: כדי לענות על מזג אוויר, זמני היום ומה שקרוב אליך.
+        NSAlarmKitUsageDescription: כדי להפעיל שעון מעורר וטיימר כשמבקשים.
+        NSAppleMusicUsageDescription: כדי להפעיל ולעצור מוזיקה באפליקציית המוזיקה.
+        NSFaceIDUsageDescription: בדיקה קצרה לפני שמוסיפים מכשיר לחשבון.
+  ClaudiWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, Shared, { path: Resources/Fonts }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(CLAUDI_BUNDLE).widgets
+        PRODUCT_NAME: ClaudiWidgets
+        SKIP_INSTALL: YES
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: קלודי
+        CFBundleDevelopmentRegion: he
+        CFBundleLocalizations: [he]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIAppFonts: [IBMPlexSansHebrew-Regular.ttf, IBMPlexSansHebrew-SemiBold.ttf, IBMPlexSansHebrew-Bold.ttf]
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+  ClaudiTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [{ path: Tests, includes: ["*.swift"] }]
+    dependencies: [{ target: Claudi }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(CLAUDI_BUNDLE).tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Claudi:
+    build: { targets: { Claudi: all, ClaudiTests: [test] } }
+    run: { config: Debug }
+    test: { config: Debug, targets: [ClaudiTests] }
+    archive: { config: Release }
