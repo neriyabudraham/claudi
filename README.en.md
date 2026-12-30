@@ -64,13 +64,13 @@ The interface and the speech recognition are in Hebrew. Other languages are a we
 
 Speech is transcribed on the Mac. The text of your request and what is needed from the screen go straight from your Mac to your own Anthropic account. With a local model none of it leaves the computer. OpenAI's voices are used only if you choose one and enter your own key. As long as you have no account, nothing reaches us: no tracking, no statistics, no automatic crash reports. With an account, your instructions, memory, last 500 requests and the names of your computers are kept with us, encrypted, and deleting the account deletes all of it. Details in [PRIVACY.md](PRIVACY.md).
 
-## On the way
-
-Claudi for Android. It is being built now and will land here when it is ready.
-
 ## Windows
 
 For Windows 10 and 11: [download Claudi.exe](https://claudi.botomat.co.il/windows/Claudi.exe) and open it. The file is not signed yet, so Windows warns about it: press "More info", then "Run anyway". It installs itself for your user only, and is removed from "Installed apps". The source is in `windows`, and GitHub builds and checks it on every change. To build it yourself you need the .NET SDK: `dotnet build windows/Claudi.csproj -c Release`. A copy you build yourself does not look for new versions.
+
+## Android
+
+For Android 10 and later: [download Claudi.apk](https://claudi.botomat.co.il/android/Claudi.apk?v=7) on the phone and open it. It does not come from the store, so Android asks you to let the browser install apps. Then connect a key of your own: Gemini (it has free use), Claude, or another address compatible with OpenAI. The key is kept encrypted on the phone and requests go straight from it to the service you chose. This is a first version and its source is not here yet.
 
 ## Licence and names
 
